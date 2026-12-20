@@ -41,7 +41,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .hud .ttl span{font-size:12px;color:var(--mut)}
 .hud .ttl span i{font-style:normal;color:#ffb08a}
 body.onhole nav.tabs{display:none}
-#map{width:100%;height:100%;display:block;touch-action:manipulation}
+#map{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 .flag{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--cardh,130px) + 14px);max-width:90%;width:max-content;font-size:13px;background:#000b;border-radius:10px;padding:6px 10px;font-size:14px;display:none;text-align:center}
 .flag.on{display:block}
 .card{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#0b120ee0;border-radius:16px;padding:6px;box-shadow:0 4px 16px #0008}
@@ -51,7 +51,8 @@ body.onhole nav.tabs{display:none}
 .card .row+.row{margin-top:0}
 .row .dots{flex:0 0 52px;font-size:20px}
 .rec{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;background:none;border:0;padding:0 4px 6px;text-align:left}
-.rec h2{margin:0;font-size:16px;line-height:1.15}
+.rec h2{margin:0;font-size:16px;line-height:1.3}
+.cpill{display:inline-block;border:1.5px solid var(--acc);color:var(--acc);border-radius:9px;padding:2px 9px;margin-right:4px}
 .rec .e{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap}
 .rec .e b{display:block;font-size:17px;color:var(--go)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:5px 0;scrollbar-width:none}
@@ -266,7 +267,7 @@ function bestFor(h,pos,pt){
 }
 function options(h,pos){
   const dp=dist(pos,h.pin),pts=clubs().map(pattern);
-  let list=pts.filter(p=>p.avg<=dp+20).slice(0,5);
+  let list=pts.filter(p=>p.avg<=dp+20).slice(0,8);
   const sh=pts[pts.length-1];
   if(sh&&dp<sh.avg-8){const f=Math.max(dp,6)/sh.avg;list=[{name:"Wedge "+fmtD(dp),avg:dp,bias:sh.bias*f,sL:Math.max(sh.sL*f,2),sD:Math.max(sh.sD*f,2),partial:true,club:sh.name}]}
   if(!list.length&&pts.length)list=[pts[0]];
@@ -359,11 +360,25 @@ function draw(){
     const rest=dist(aim,h.pin);if(rest>15){const mx=(aim[0]+h.pin[0])/2,my=(aim[1]+h.pin[1])/2;s+=lab(mx+7*k,-my,fmtD(rest))}
     s+=`<line x1="${p[0]}" y1="${-p[1]}" x2="${aim[0]}" y2="${-aim[1]}" stroke="#fff" stroke-width="${1.6*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${5*k}" fill="none" stroke="#fff" stroke-width="${1.8*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${1.5*k}" fill="#fff"/>`;
   }
-  if(st.measure){const m=st.measure,p=pos.p;s+=`<polyline points="${pp([p,m,h.pin])}" fill="none" stroke="#7ee08a" stroke-width="${1.6*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${4*k}" fill="#7ee08a"/>`;
-    const t1=fmtD(dist(p,m)),t2=fmtD(dist(m,h.pin));s+=`<text x="${m[0]+7*k}" y="${-m[1]-3*k}" font-size="${15*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000a" stroke-width="${3*k}">${t1} · ${t2} to pin</text>`}
   if(st.gps){const g=h.loc(st.gps);if(onHole(h,g)){s+=`<circle cx="${g[0]}" cy="${-g[1]}" r="${Math.min(st.acc||5,30)}" fill="#4aa3ff22" stroke="#4aa3ff66"/><circle cx="${g[0]}" cy="${-g[1]}" r="${5*k}" fill="#4aa3ff" stroke="#fff" stroke-width="${1.6*k}"/>`}}
   if(pos.src!=="gps")s+=`<circle cx="${pos.p[0]}" cy="${-pos.p[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`;
-  svg.innerHTML=s;
+  st.k=k;svg.innerHTML=`<g>${s}</g><g id="LM">${measureSvg()}</g>`;
+}
+// your own target: tap to drop it, drag it to move it, tap it again to clear it
+function measureSvg(){
+  if(!st.measure)return"";const h=hole(),p=position().p,m=st.measure,k=st.k||1;
+  const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}" font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
+  let g=`<polyline points="${pp([p,m,h.pin])}" fill="none" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${11*k}" fill="#7ee08a33" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${2.5*k}" fill="#7ee08a"/>`;
+  g+=t(m[0]+14*k,-m[1]+6*k,fmtD(dist(p,m)),22);
+  const mx=(m[0]+h.pin[0])/2,my=(m[1]+h.pin[1])/2;if(dist(m,h.pin)>20)g+=t(mx+8*k,-my,fmtD(dist(m,h.pin)),15);
+  if(st.mE&&!st.drag)g+=t(m[0]+14*k,-m[1]+24*k,`${esc(st.mE.club)} · exp ${st.mE.e}`,12);
+  return g;
+}
+function drawMeasure(){const l=document.getElementById("LM");if(l)l.innerHTML=measureSvg()}
+function measureE(){
+  st.mE=null;const h=hole(),pos=position(),o=st.opts.find(x=>x.pt.name===st.sel);if(!st.measure||!o)return;
+  const m=st.measure,th=Math.atan2(m[0]-pos.p[0],m[1]-pos.p[1]),hd=H(h.ref);
+  st.mE={club:o.pt.partial?"wedge":o.pt.name,e:(hd.shots.length+hd.pen+evalAim(h,pos.p,o.pt,th,dist(pos.p,m),300)).toFixed(1)};
 }
 const lieName=l=>({tee:"Tee",fairway:"Fairway",rough:"Rough",bunker:"Bunker",trees:"Trees",water:"Water",green:"Green",ob:"Out of bounds",otherhole:"Another hole"}[l]||l);
 function aimText(o){const m=Math.round(Math.abs(Math.tan(o.off*RAD)*Math.min(o.carry,o.dp))*U());return m<2?"aim at the flag":`aim ${m} ${ul()} ${o.off<0?"left":"right"}`}
@@ -391,7 +406,7 @@ function refresh(force){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
     const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0],best=Math.min(...st.opts.map(x=>x.e));
-    $("rec").innerHTML=`<div><h2>${esc(o.pt.name)} · ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · plays to ${fmtD(o.carry)} ${ul()} · ${$("card").classList.contains("open")?"hide clubs":"other clubs ▾"}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
+    $("rec").innerHTML=`<div><h2><span class="cpill">${esc(o.pt.partial?"Wedge":o.pt.name)} ${$("card").classList.contains("open")?"▴":"▾"}</span> ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · plays to ${fmtD(o.carry)} ${ul()}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
     $("clubs").innerHTML=st.opts.map(x=>`<button data-c="${esc(x.pt.name)}" class="${x.pt.name===st.sel?"sel":""}">${esc(x.pt.name)}${x.e===best?" ★":""}<small>${(sofar+x.e).toFixed(1)}</small></button>`).join("");
   }
   const o=st.opts.find(x=>x.pt.name===st.sel);
@@ -407,7 +422,7 @@ $("hit").addEventListener("click",()=>{
   const h=hole(),hd=H(h.ref),pos=position(),ll=h.toLL(pos.p);
   const o=st.opts.find(x=>x.pt.name===st.sel);if(!o){toast("You're on the green: use On green");return}
   closeOpen(hd,ll,h);
-  const d=dirv(o.th),aim=h.toLL([pos.p[0]+d[0]*o.carry,pos.p[1]+d[1]*o.carry]);
+  const d=dirv(o.th),aim=st.measure?h.toLL(st.measure):h.toLL([pos.p[0]+d[0]*o.carry,pos.p[1]+d[1]*o.carry]);st.measure=null;st.mE=null;
   hd.shots.push({club:o.pt.partial?o.pt.club:o.pt.name,partial:!!o.pt.partial,from:ll,aim,lie:pos.src==="tee"&&!hd.shots.length?"tee":lie(h,pos.p),ts:Date.now()});
   delete hd.ball;st.userSel=false;if(pos.src!=="gps")st.placing=true;save();wake();toast(`Shot ${hd.shots.length} logged: ${o.pt.partial?"wedge":o.pt.name}`);refresh(true);
 });
@@ -435,14 +450,32 @@ $("rec").addEventListener("click",()=>{const c=$("card");c.classList.toggle("ope
 $("dots").addEventListener("click",()=>{const c=$("card");c.classList.toggle("more");$("dots").setAttribute("aria-expanded",c.classList.contains("more"))});
 $("menu").addEventListener("click",()=>show("card"));
 $("zoom").addEventListener("click",()=>{st.zoom=st.zoom==="hole"?"shot":"hole";$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";draw()});
-svg.addEventListener("click",e=>{
-  const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse()),p=[q.x,-q.y],h=hole();
-  if(st.placing){st.placing=false;const hd=H(h.ref),ll=h.toLL(p);closeOpen(hd,ll,h);hd.ball=ll;save();refresh(true);return}
-  st.measure=st.measure&&dist(st.measure,p)<8?null:p;draw();
+const svgPt=e=>{const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());return[q.x,-q.y]};
+let down=null;
+svg.addEventListener("pointerdown",e=>{
+  const p=svgPt(e),k=st.k||1;
+  if(st.placing){down={place:true};return}
+  // grab the existing target if the finger lands near it, otherwise drop a new one there
+  down={x:e.clientX,y:e.clientY,moved:false,grabbed:!!(st.measure&&dist(st.measure,p)<16*k)};
+  if(!down.grabbed){st.measure=p;st.mE=null}
+  st.drag=true;try{svg.setPointerCapture(e.pointerId)}catch(err){}drawMeasure();
 });
+svg.addEventListener("pointermove",e=>{
+  if(!down||down.place||!st.drag)return;
+  if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)down.moved=true;
+  if(down.moved){st.measure=svgPt(e);drawMeasure()}
+});
+const up=e=>{
+  if(!down)return;const d=down;down=null;
+  if(d.place){const h=hole(),p=svgPt(e);st.placing=false;const hd=H(h.ref),ll=h.toLL(p);closeOpen(hd,ll,h);hd.ball=ll;st.measure=null;save();refresh(true);return}
+  st.drag=false;
+  if(d.grabbed&&!d.moved){st.measure=null;st.mE=null;drawMeasure();return}
+  measureE();drawMeasure();
+};
+svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
 $("prev").addEventListener("click",()=>{S.hole=S.hole>1?S.hole-1:18;st.measure=null;st.userSel=false;save();refresh(true)});
 $("next").addEventListener("click",()=>{S.hole=S.hole<18?S.hole+1:1;st.measure=null;st.userSel=false;save();refresh(true)});
-$("clubs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.sel=b.dataset.c;st.userSel=true;$("card").classList.remove("open");refresh(false)});
+$("clubs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.sel=b.dataset.c;st.userSel=true;$("card").classList.remove("open");measureE();refresh(false)});
 let lock=null;async function wake(){try{if(!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>lock=null)}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.rounds.length)wake()});
 
