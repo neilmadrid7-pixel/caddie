@@ -12,3 +12,5 @@ Shot data stays in the phone's browser storage; nothing is sent anywhere.
 - Aerial photos: PNOA, © Instituto Geográfico Nacional de España, CC BY 4.0
 
 `tools/` holds the source page and the build script that produced `index.html`.
+
+Terrain heights: MDT05, Instituto Geográfico Nacional (IGN Spain), CC BY 4.0. Wind: Open-Meteo forecast API (CC BY 4.0), fetched on the phone.

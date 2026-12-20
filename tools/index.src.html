@@ -28,6 +28,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .dist div{font-size:11px;color:var(--mut);padding:2px 0}
 .dist strong{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
 .dist .m strong{font-size:28px;color:var(--acc)}
+.wbtn{position:absolute;left:8px;top:calc(98px + env(safe-area-inset-top));min-height:36px;padding:0 10px;border:0;border-radius:10px;background:#0b120ed9;font-weight:700;font-size:13px;box-shadow:0 2px 10px #0006;display:flex;align-items:center;gap:6px}
+.wbtn svg{width:18px;height:18px}
+.wbtn.off{color:var(--mut)}
+.dist .pl{font-size:11px;color:var(--acc);padding:3px 0 1px}
+body.putting .wbtn{display:none}
 .zbtn{position:absolute;left:8px;top:calc(56px + env(safe-area-inset-top));min-height:36px;padding:0 10px;border:0;border-radius:10px;background:#0b120ed9;font-weight:700;font-size:13px;box-shadow:0 2px 10px #0006}
 .gps{font-size:12px;color:var(--mut);text-align:center;padding:2px 0 0}
 .gps.bad{color:#ff9d7a}
@@ -123,6 +128,7 @@ input[type=checkbox]{width:24px;height:24px}
   </div>
   <div class="dist" id="dist"></div>
   <button class="zbtn" id="zoom">Whole hole</button>
+  <button class="wbtn" id="wind" aria-label="Wind"></button>
   <div class="flag" id="flag"></div>
   <div class="card" id="card">
    <button class="rec" id="rec" aria-expanded="false"></button>
@@ -163,6 +169,7 @@ input[type=checkbox]{width:24px;height:24px}
 <script>
 const COURSE=/*COURSE*/null;
 const IMGS=/*IMGS*/null;
+const DEM=/*DEM*/null;
 {
 // ---------------- storage ----------------
 const KEY="caddie.v1";
@@ -212,7 +219,7 @@ const HOLES=COURSE.holes.map(h=>{
   // the map's line starts at the back tee: walk up it until what is left matches the yellow length
   const yl=YELLOW[h.ref-1]||Math.round(len);let tee=[0,0],skip=len-yl;
   for(let i=1;i<line.length&&skip>2;i++){const a=line[i-1],b=line[i],d=dist(a,b);if(skip<=d){const t=skip/d;tee=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];break}skip-=d}
-  return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len,yl,tee};
+  return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len,yl,tee,bear:ang};
 });
 const hole=()=>HOLES.find(h=>h.ref===S.hole)||HOLES[0];
 
@@ -267,6 +274,43 @@ function pattern(c){
 }
 const clubs=()=>S.bag.filter(c=>c.on&&c.avg>0).sort((a,b)=>b.avg-a.avg);
 
+// ---------------- slope and wind ----------------
+// ground height from IGN's 5 m terrain model (smoothed, 10 m cells), bilinear
+const DH=DEM?new Uint16Array(Uint8Array.from(atob(DEM.d),c=>c.charCodeAt(0)).buffer):null;
+function zAt(ll){
+  if(!DH)return 0;const top=DEM.s+DEM.ny*DEM.cs;
+  let fx=(ll[1]-DEM.w)/DEM.cs-.5,fy=(top-ll[0])/DEM.cs-.5;fx=Math.max(0,Math.min(DEM.nx-1.001,fx));fy=Math.max(0,Math.min(DEM.ny-1.001,fy));
+  const x=Math.floor(fx),y=Math.floor(fy),a=fx-x,b=fy-y,g=(i,j)=>DH[j*DEM.nx+i];
+  return DEM.base+((g(x,y)*(1-a)+g(x+1,y)*a)*(1-b)+(g(x,y+1)*(1-a)+g(x+1,y+1)*a)*b)/10;
+}
+const zP=(h,p)=>zAt(h.toLL(p));
+// the day's wind from Open-Meteo, fetched on the phone; S.windOn lets you switch it off
+const wind={ms:null,from:null,gust:null,t:0};
+try{const w=JSON.parse(localStorage.getItem("caddie.wind")||"null");if(w&&Date.now()-w.t<3*3600e3)Object.assign(wind,w)}catch(e){}
+async function getWind(){
+  try{const c=COURSE.center||[40.391,-3.866];
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c[0]}&longitude=${c[1]}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms&timezone=auto`);
+    const j=await r.json();Object.assign(wind,{ms:j.current.wind_speed_10m,from:j.current.wind_direction_10m,gust:j.current.wind_gusts_10m,t:Date.now()});
+    localStorage.setItem("caddie.wind",JSON.stringify(wind));st.lastCalcPos=null;refresh(true);
+  }catch(e){}
+}
+const windOn=()=>S.windOn!==false&&wind.ms!=null;
+// head (+ into you) and cross (+ blowing left to right) components, m/s, for a shot heading th in the hole's frame
+function windComp(h,th){if(!windOn())return[0,0];const rel=(wind.from*RAD)-(h.bear+th);return[wind.ms*Math.cos(rel),-wind.ms*Math.sin(rel)]}
+// rules of thumb: into the wind costs about 1.8% of the distance per m/s, downwind gains about 0.9%;
+// a crosswind moves the ball about 1% of its carry per m/s
+const windF=hd=>hd>0?1+0.018*hd:1+0.009*hd;
+// what a shot of straight distance d from p at heading th plays like
+function playsLike(h,p,th,d){const t=[p[0]+Math.sin(th)*d,p[1]+Math.cos(th)*d],dz=zP(h,t)-zP(h,p),[hd]=windComp(h,th);return{pl:(d+dz)*windF(hd),dz,w:d*windF(hd)-d}}
+// adjust a club's pattern to today's conditions for a shot from p toward the pin
+function adjust(h,p,pt){
+  const th=Math.atan2(h.pin[0]-p[0],h.pin[1]-p[1]),d0=Math.min(pt.avg,dist(p,h.pin)+5);
+  const [hd,cr]=windComp(h,th);
+  const t=[p[0]+Math.sin(th)*d0,p[1]+Math.cos(th)*d0],dz=zP(h,t)-zP(h,p);
+  const avg=Math.max(pt.avg/windF(hd)-dz,pt.avg*.5);
+  return{...pt,avg,bias:pt.bias+cr*0.01*avg,base:pt.avg};
+}
+
 // ---------------- aim optimiser ----------------
 const dirv=t=>[Math.sin(t),Math.cos(t)],rightv=t=>[Math.cos(t),-Math.sin(t)];
 function landing(pos,pt,th,carry,z){const d=dirv(th),r=rightv(th),al=carry+pt.sD*z[1],la=pt.bias+pt.sL*z[0];return[pos[0]+d[0]*al+r[0]*la,pos[1]+d[1]*al+r[1]*la]}
@@ -280,10 +324,10 @@ function bestFor(h,pos,pt){
   return{pt,th:th0+b2.a*RAD,off:b2.a,e:b2.e,carry,dp};
 }
 function options(h,pos){
-  const dp=dist(pos,h.pin),pts=clubs().map(pattern);
+  const dp=dist(pos,h.pin),pts=clubs().map(pattern).map(p=>adjust(h,pos,p));
   let list=pts.filter(p=>p.avg<=dp+20).slice(0,8);
   const sh=pts[pts.length-1];
-  if(sh&&dp<sh.avg-8){const f=Math.max(dp,6)/sh.avg;list=[{name:"Wedge "+fmtD(dp),avg:dp,bias:sh.bias*f,sL:Math.max(sh.sL*f,2),sD:Math.max(sh.sD*f,2),partial:true,club:sh.name}]}
+  if(sh&&dp<sh.avg-8){const f=Math.max(dp,6)/sh.avg,th=Math.atan2(h.pin[0]-pos[0],h.pin[1]-pos[1]);list=[{name:"Wedge "+fmtD(playsLike(h,pos,th,dp).pl),avg:dp,bias:sh.bias*f,sL:Math.max(sh.sL*f,2),sD:Math.max(sh.sD*f,2),partial:true,club:sh.name}]}
   if(!list.length&&pts.length)list=[pts[0]];
   return list.map(p=>bestFor(h,pos,p));
 }
@@ -397,7 +441,8 @@ function measureSvg(){
   if(!st.measure)return"";const h=hole(),p=position().p,m=st.measure,k=st.k||1;
   const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}" font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
   let g=`<polyline points="${pp([p,m,h.pin])}" fill="none" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${11*k}" fill="#7ee08a33" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${2.5*k}" fill="#7ee08a"/>`;
-  g+=t(m[0]+14*k,-m[1]+6*k,fmtD(dist(p,m)),22);
+  const q=playsLike(h,p,Math.atan2(m[0]-p[0],m[1]-p[1]),dist(p,m));
+  g+=t(m[0]+14*k,-m[1]+6*k,fmtD(dist(p,m))+(Math.abs(q.pl-dist(p,m))>=1?`<tspan font-size="${13*k}" fill="#f4d35e"> plays ${fmtD(q.pl)}</tspan>`:""),22);
   if(dist(m,h.pin)>8)g+=t(m[0]+14*k,-m[1]+23*k,`${fmtD(dist(m,h.pin))} to pin`,13);
   if(st.mE&&!st.drag)g+=t(m[0]+14*k,-m[1]+39*k,`${esc(st.mE.club)} · exp ${st.mE.e}`,12);
   return g;
@@ -409,6 +454,16 @@ function measureE(){
   st.mE={club:o.pt.partial?"wedge":o.pt.name,e:(hd.shots.length+hd.pen+evalAim(h,pos.p,o.pt,th,dist(pos.p,m),300)).toFixed(1)};
 }
 const lieName=l=>({tee:"Tee",fairway:"Fairway",rough:"Rough",bunker:"Bunker",trees:"Trees",water:"Water",green:"Green",ob:"Out of bounds",otherhole:"Another hole"}[l]||l);
+// e.g. "plays 228 (↑5 up, wind +3)"
+function plText(h,p,th,d){const q=playsLike(h,p,th,d);if(Math.abs(q.pl-d)<1)return"";const bits=[];if(Math.abs(q.dz)>=1)bits.push(`${q.dz>0?"↑":"↓"}${fmtD(Math.abs(q.dz))}`);if(Math.abs(q.w)>=1)bits.push(`wind ${q.w>0?"+":"−"}${fmtD(Math.abs(q.w))}`);return`· plays ${fmtD(q.pl)}${bits.length?` (${bits.join(", ")})`:""}`}
+function drawWind(h){
+  const b=$("wind");if(wind.ms==null){b.style.display="none";return}b.style.display="";b.classList.toggle("off",!windOn());
+  // arrow shows where the wind blows TO, drawn on the map (map up = towards the green)
+  const rot=(wind.from+180)-h.bear/RAD;
+  b.innerHTML=`<svg viewBox="-10 -10 20 20"><g transform="rotate(${rot})"><path d="M0,-8 L5,1 L1.5,1 L1.5,8 L-1.5,8 L-1.5,1 L-5,1Z" fill="${windOn()?"#7ec8ff":"#6b7d72"}"/></g></svg>${windOn()?`${wind.ms.toFixed(1)} m/s`:"Wind off"}`;
+}
+$("wind").addEventListener("click",()=>{S.windOn=!windOn();save();st.lastCalcPos=null;toast(windOn()?`Wind on: ${wind.ms.toFixed(1)} m/s, gusts ${Math.round(wind.gust)}`:"Wind ignored");refresh(true)});
+setTimeout(getWind,500);setInterval(getWind,30*60e3);
 function aimText(o){const m=Math.round(Math.abs(Math.tan(o.off*RAD)*Math.min(o.carry,o.dp))*U());return m<2?"aim at the flag":`aim ${m} ${ul()} ${o.off<0?"left":"right"}`}
 function refresh(force){
   const h=hole(),hd=H(h.ref),pos=position();
@@ -417,7 +472,8 @@ function refresh(force){
   $("hsub").textContent=`Par ${h.par} · SI ${h.si} · ${fmtD(h.yl)} ${ul()} yellow${strokes?` · ${hd.putts!=null?"Score":"Shots"} ${strokes}`:""}`;
   // distances
   let fr=dist(pos.p,h.pin),bk=fr;if(h.green){const ds=h.green.P.map(q=>dist(pos.p,q));fr=Math.min(...ds);bk=Math.max(...ds)}
-  $("dist").innerHTML=`<div>Back<strong>${fmtD(bk)}</strong></div><div class="m">Pin<strong>${fmtD(dist(pos.p,h.pin))}</strong></div><div>Front<strong>${fmtD(fr)}</strong></div>`;
+  $("dist").innerHTML=`<div>Back<strong>${fmtD(bk)}</strong></div><div class="m">Pin<strong>${fmtD(dist(pos.p,h.pin))}</strong></div><div>Front<strong>${fmtD(fr)}</strong></div>${(()=>{const th=Math.atan2(h.pin[0]-pos.p[0],h.pin[1]-pos.p[1]),q=playsLike(h,pos.p,th,dist(pos.p,h.pin));return Math.abs(q.pl-dist(pos.p,h.pin))>=1?`<div class="pl">plays ${fmtD(q.pl)}</div>`:""})()}`;
+  drawWind(h);
   const fl=$("flag");
   const msg=st.placing?(hd.shots.some(x=>!x.to)?"Tap where your ball finished":"Tap where your ball is"):"";
   fl.textContent=msg;fl.classList.toggle("on",!!msg);
@@ -444,7 +500,7 @@ function refresh(force){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
     const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0],best=Math.min(...st.opts.map(x=>x.e));
-    $("rec").innerHTML=`<div><h2><span class="cpill">${esc(o.pt.partial?"Wedge":o.pt.name)} ${$("card").classList.contains("open")?"▴":"▾"}</span> ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · plays to ${fmtD(o.carry)} ${ul()}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
+    $("rec").innerHTML=`<div><h2><span class="cpill">${esc(o.pt.partial?"Wedge":o.pt.name)} ${$("card").classList.contains("open")?"▴":"▾"}</span> ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · ${fmtD(o.carry)} ${ul()} ${plText(h,pos.p,o.th,o.carry)}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
     $("clubs").innerHTML=st.opts.map(x=>`<button data-c="${esc(x.pt.name)}" class="${x.pt.name===st.sel?"sel":""}">${esc(x.pt.name)}${x.e===best?" ★":""}<small>${(sofar+x.e).toFixed(1)}</small></button>`).join("");
   }
   const o=st.opts.find(x=>x.pt.name===st.sel);
