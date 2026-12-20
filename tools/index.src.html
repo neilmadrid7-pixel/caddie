@@ -188,6 +188,8 @@ function inPoly(p,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){cons
 const bbox=P=>{let a=[1e9,1e9,-1e9,-1e9];for(const p of P){a[0]=Math.min(a[0],p[0]);a[1]=Math.min(a[1],p[1]);a[2]=Math.max(a[2],p[0]);a[3]=Math.max(a[3],p[1])}return a};
 const inB=(p,b)=>p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3];
 
+// yellow tees, in metres, from the club's scorecard (5,807 m in all)
+const YELLOW=[465,365,155,366,449,281,126,353,301,358,142,512,331,337,328,342,126,470];
 // one local frame per hole: tee at 0,0, green straight up (+y), metres
 const HOLES=COURSE.holes.map(h=>{
   const o=h.line[0],cl=Math.cos(o[0]*RAD);
@@ -207,7 +209,10 @@ const HOLES=COURSE.holes.map(h=>{
   for(const f of feats)if(f.k==="fairway"){const own=samples.some(q=>inB(q,f.b)&&inPoly(q,f.P))||f.P.some(q=>lineD(q,line)<12);if(!own)f.k="fairway_other"}
   const course=COURSE.course.map(loc);
   const len=line.reduce((s,p,i)=>i?s+dist(p,line[i-1]):0,0);
-  return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len};
+  // the map's line starts at the back tee: walk up it until what is left matches the yellow length
+  const yl=YELLOW[h.ref-1]||Math.round(len);let tee=[0,0],skip=len-yl;
+  for(let i=1;i<line.length&&skip>2;i++){const a=line[i-1],b=line[i],d=dist(a,b);if(skip<=d){const t=skip/d;tee=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];break}skip-=d}
+  return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len,yl,tee};
 });
 const hole=()=>HOLES.find(h=>h.ref===S.hole)||HOLES[0];
 
@@ -294,7 +299,7 @@ function position(){
   if(open)return{p:h.loc(open.from),src:"placed"};
   const last=hd.shots[hd.shots.length-1];
   if(last&&last.to)return{p:h.loc(last.to),src:"placed"};
-  return{p:[0,0],src:"tee"};
+  return{p:h.tee,src:"tee"};
 }
 if("geolocation"in navigator){
   try{navigator.geolocation.watchPosition(g=>{
@@ -334,7 +339,7 @@ function marks(h,putt,k){
   if(im&&h.green)s+=`<polygon points="${pp(h.green.P)}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${putt?1.4*k:1}"/>`;
   if(putt)return s;
   s+=`<polyline points="${pp(h.line)}" fill="none" stroke="#ffffff55" stroke-width="1" stroke-dasharray="3 4"/>`;
-  s+=`<rect x="-6" y="-4" width="12" height="8" rx="2" fill="#e0f2d8" opacity=".9"/>`;
+  s+=`<rect x="${h.tee[0]-6}" y="${-h.tee[1]-4}" width="12" height="8" rx="2" fill="#f4d35e" opacity=".95"/>`;
   const P=h.pin;s+=`<line x1="${P[0]}" y1="${-P[1]}" x2="${P[0]}" y2="${-P[1]-18}" stroke="#fff" stroke-width="1.4"/><polygon points="${P[0]},${-P[1]-18} ${P[0]+10},${-P[1]-15} ${P[0]},${-P[1]-12}" fill="#e63946"/><circle cx="${P[0]}" cy="${-P[1]}" r="1.8" fill="#111"/>`;
   return s;
 }
@@ -409,7 +414,7 @@ function refresh(force){
   const h=hole(),hd=H(h.ref),pos=position();
   $("hname").textContent="Hole "+h.ref;
   const strokes=hd.shots.length+hd.pen+(hd.putts||0);
-  $("hsub").textContent=`Par ${h.par} · SI ${h.si} · ${fmtD(h.len)} ${ul()}${strokes?` · ${hd.putts!=null?"Score":"Shots"} ${strokes}`:""}`;
+  $("hsub").textContent=`Par ${h.par} · SI ${h.si} · ${fmtD(h.yl)} ${ul()} yellow${strokes?` · ${hd.putts!=null?"Score":"Shots"} ${strokes}`:""}`;
   // distances
   let fr=dist(pos.p,h.pin),bk=fr;if(h.green){const ds=h.green.P.map(q=>dist(pos.p,q));fr=Math.min(...ds);bk=Math.max(...ds)}
   $("dist").innerHTML=`<div>Back<strong>${fmtD(bk)}</strong></div><div class="m">Pin<strong>${fmtD(dist(pos.p,h.pin))}</strong></div><div>Front<strong>${fmtD(fr)}</strong></div>`;
@@ -569,14 +574,14 @@ function drawCard(){
   const rows=HOLES.map(h=>{const hd=r.holes[h.ref];const done=hd&&hd.putts!=null;const sc=done?hd.shots.length+hd.pen+hd.putts:null;
     if(done){tp+=h.par;ts+=sc;tpu+=hd.putts;played++}
     const cls=sc==null?"":sc<h.par?"under":sc>h.par?"over":"";
-    return`<tr class="${h.ref===S.hole?"cur":""}" data-h="${h.ref}"><td>${h.ref}</td><td>${h.par}</td><td>${h.si}</td><td>${fmtD(h.len)}</td><td class="${cls}">${sc??(hd&&hd.shots.length?"…":"")}</td><td>${done?hd.putts:""}</td></tr>`}).join("");
+    return`<tr class="${h.ref===S.hole?"cur":""}" data-h="${h.ref}"><td>${h.ref}</td><td>${h.par}</td><td>${h.si}</td><td>${fmtD(h.yl)}</td><td class="${cls}">${sc??(hd&&hd.shots.length?"…":"")}</td><td>${done?hd.putts:""}</td></tr>`}).join("");
   const rel=ts-tp;
   $("cardpane").innerHTML=`<h3>${esc(COURSE.name)}</h3><p>${esc(r.date)} · ${played} of 18 holes · ${played?`${ts} (${rel>0?"+":""}${rel===0?"E":rel})`:"no score yet"}</p>
-  <table><thead><tr><th>Hole</th><th>Par</th><th>SI</th><th>${ul()}</th><th>Score</th><th>Putts</th></tr></thead><tbody>${rows}
-  <tr class="tot"><td class="l" colspan="3">Total</td><td>${fmtD(HOLES.reduce((s,h)=>s+h.len,0))}</td><td>${played?ts:""}</td><td>${played?tpu:""}</td></tr></tbody></table>
+  <table><thead><tr><th>Hole</th><th>Par</th><th>SI</th><th>Yellow ${ul()}</th><th>Score</th><th>Putts</th></tr></thead><tbody>${rows}
+  <tr class="tot"><td class="l" colspan="3">Total</td><td>${fmtD(HOLES.reduce((s,h)=>s+h.yl,0))}</td><td>${played?ts:""}</td><td>${played?tpu:""}</td></tr></tbody></table>
   <div class="row" style="margin-top:14px"><button class="big alt" id="newround">Start a new round</button></div>
   ${puttStats()}
-  <p class="note">Tap a hole to go to it. Hole lengths are measured along the map's line of play, from the tee to the pin.</p>`;
+  <p class="note">Tap a hole to go to it. Lengths are from the yellow tees, as on the club scorecard.</p>`;
 }
 $("cardpane").addEventListener("click",e=>{
   const tr=e.target.closest("tr[data-h]");if(tr){S.hole=+tr.dataset.h;save();show("hole");return}
