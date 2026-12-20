@@ -134,7 +134,7 @@ input[type=checkbox]{width:24px;height:24px}
    <button class="rec" id="rec" aria-expanded="false"></button>
    <div class="chips" id="clubs"></div>
    <div class="row more"><button class="small" id="pen">Penalty +1</button><button class="small" id="undo">Undo</button><button class="small" id="where">Place ball</button></div>
-   <div class="row prow"><button class="big go" id="holed">Holed</button><button class="small" id="pundo">Undo</button><button class="small" id="pcount">Just count</button><button class="small" id="pexit">Back</button></div>
+   <div class="row prow"><button class="big go" id="holed">Holed</button><button class="small" id="pundo">Undo</button><button class="small" id="stimp">Stimp 10</button><button class="small" id="pcount">Count</button><button class="small" id="pexit">Back</button></div>
    <div class="row main"><button class="big go" id="hit">Hit</button><button class="big alt" id="green">On green</button><button class="big alt dots" id="dots" aria-label="More options" aria-expanded="false">⋯</button></div>
   </div>
  </section>
@@ -170,6 +170,7 @@ input[type=checkbox]{width:24px;height:24px}
 const COURSE=/*COURSE*/null;
 const IMGS=/*IMGS*/null;
 const DEM=/*DEM*/null;
+const GREENS=/*GREENS*/null;
 {
 // ---------------- storage ----------------
 const KEY="caddie.v1";
@@ -491,8 +492,12 @@ function refresh(force){
     const step=pgStep(pg),P=pgPts(h,pg),last=P[P.length-1];
     const msg2=step==="ball"?"Tap where your ball is on the green":step==="pin"?"Now tap the hole":"Tap where each putt stops, then Holed";
     fl.textContent=msg2;fl.classList.add("on");
-    $("rec").innerHTML=`<div><h2>Putting${pg.marks.length?` · putt ${pg.marks.length+1}`:""}</h2><div style="font-size:12px;color:var(--mut)">${step==="putt"?`${sofar+pg.marks.length} strokes so far`:"Wrong spot? Undo removes the last mark"}</div></div><div class="e">${step==="putt"?"To hole":"Strokes"}<b>${step==="putt"?fmtP(dist(last,pgPin(h,pg))):sofar}</b></div>`;
+    // the read for the putt you're about to hit, worked out again only when the ball, hole or stimp moves
+    if(step==="putt"&&GZ[h.ref]){const key=JSON.stringify([last,pgPin(h,pg),S.stimp||10]);if(st.readKey!==key){st.readKey=key;st.read=readPutt(h,last,pgPin(h,pg))}}else{st.read=null;st.readKey=null}
+    const sub=st.read?`<b style="color:var(--acc)">${readText(st.read)}</b>`:step==="putt"?`${sofar+pg.marks.length} strokes so far`:"Wrong spot? Undo removes the last mark";
+    $("rec").innerHTML=`<div><h2>Putting${pg.marks.length?` · putt ${pg.marks.length+1}`:""}</h2><div style="font-size:12px;color:var(--mut)">${sub}</div></div><div class="e">${step==="putt"?"To hole":"Strokes"}<b>${step==="putt"?fmtP(dist(last,pgPin(h,pg))):sofar}</b></div>`;
     $("dist").innerHTML=step==="putt"?`<div class="m">Putt<strong>${fmtP(dist(last,pgPin(h,pg)))}</strong></div>`:$("dist").innerHTML;
+    $("stimp").textContent=`Stimp ${S.stimp||10}`;$("stimp").style.display=GZ[h.ref]?"":"none";
     $("holed").disabled=step!=="putt";$("holed").style.opacity=step==="putt"?1:.45;
     draw();return;
   }
@@ -515,6 +520,54 @@ function closeOpen(hd,ll,h){const open=hd.shots.filter(s=>!s.to).pop();if(open){
 const shotLen=(h,s)=>fmtD(dist(h.loc(s.from),h.loc(s.to)));
 const savedMsg=(h,s)=>`Saved: ${s.partial?"wedge":s.club}, ${shotLen(h,s)} ${ul()}`;
 // ---------------- putting ----------------
+// green surfaces: IGN's 50 cm terrain model (PNOA LiDAR 2024), cropped around each green
+const GZ={};
+if(GREENS)for(const k in GREENS){const g=GREENS[k];g.h=new Uint16Array(Uint8Array.from(atob(g.d),c=>c.charCodeAt(0)).buffer);GZ[k]=g}
+function gAt(g,ll){
+  let fx=(ll[1]-g.w)/g.dlon-.5,fy=(g.n-ll[0])/g.dlat-.5;if(fx<0||fy<0||fx>g.nx-1.001||fy>g.ny-1.001)return null;
+  const x=Math.floor(fx),y=Math.floor(fy),a=fx-x,b=fy-y,v=(i,j)=>g.h[j*g.nx+i];
+  return g.base+((v(x,y)*(1-a)+v(x+1,y)*a)*(1-b)+(v(x,y+1)*(1-a)+v(x+1,y+1)*a)*b)/1000;
+}
+// slope (rise per metre) at local point p, in the hole's frame
+function gGrad(h,g,p){const e=.5,f=q=>gAt(g,h.toLL(q));const a=f([p[0]+e,p[1]]),b=f([p[0]-e,p[1]]),c=f([p[0],p[1]+e]),d=f([p[0],p[1]-e]);if(a==null||b==null||c==null||d==null)return null;return[(a-b)/(2*e),(c-d)/(2*e)]}
+// roll a ball: friction from the stimp (a 1.83 m/s ball rolls S feet on the flat), gravity along the slope (5/7 g for a rolling ball)
+function roll(h,g,p0,th,v0,decel,hole){
+  let p=[...p0],v=[Math.sin(th)*v0,Math.cos(th)*v0];const dt=.01,path=[[...p]];let best=1e9,bestV=0,bi=0;
+  const u0=[hole[0]-p0[0],hole[1]-p0[1]],D0=Math.hypot(u0[0],u0[1]),u=[u0[0]/D0,u0[1]/D0];let crossed=false,after=0;
+  for(let i=0;i<2000;i++){
+    const gr=gGrad(h,g,p)||[0,0],sp=Math.hypot(v[0],v[1]);
+    const ax=-decel*v[0]/(sp||1)-5/7*9.81*gr[0],ay=-decel*v[1]/(sp||1)-5/7*9.81*gr[1];
+    v[0]+=ax*dt;v[1]+=ay*dt;p[0]+=v[0]*dt;p[1]+=v[1]*dt;
+    if(i%3===0)path.push([...p]);
+    const al=(p[0]-p0[0])*u[0]+(p[1]-p0[1])*u[1];
+    if(!crossed&&al>=D0){crossed=true;best=Math.abs((p[0]-p0[0])*u[1]-(p[1]-p0[1])*u[0]);bestV=Math.hypot(v[0],v[1])}
+    if(crossed){after+=Math.hypot(v[0],v[1])*dt;if(after>.6)break}
+    const s2=Math.hypot(v[0],v[1]);if(s2<.02){const gr2=gGrad(h,g,p)||[0,0];if(5/7*9.81*Math.hypot(gr2[0],gr2[1])<decel)break}
+  }
+  path.push([...p]);return{path,end:p,miss:crossed?best:1e9,vHole:crossed?bestV:0};
+}
+// find the line: the start direction and pace that send the ball over the hole and about 40 cm past it
+function readPutt(h,ball,pin){
+  const g=GZ[h.ref];if(!g||gAt(g,h.toLL(ball))==null||gAt(g,h.toLL(pin))==null)return null;
+  const decel=5.49/(S.stimp||10),th0=Math.atan2(pin[0]-ball[0],pin[1]-ball[1]),D=dist(ball,pin);
+  // pace: the ball should reach the hole still rolling hard enough to finish about 40 cm past on the flat
+  const vT=Math.sqrt(2*decel*.4);
+  const pace=(th)=>{let lo=.2,hi=8,r=null;for(let k=0;k<16;k++){const v=(lo+hi)/2;r=roll(h,g,ball,th,v,decel,pin);if(r.vHole<vT||r.miss>1e8)lo=v;else hi=v}return{v:(lo+hi)/2,r}};
+  let best=null;
+  const cand=[];for(let a=-30;a<=30;a+=1.5){const q=pace(th0+a*RAD);cand.push({a,...q})}
+  best=cand.reduce((x,y)=>y.r.miss<x.r.miss?y:x);
+  for(let a=best.a-1.5;a<=best.a+1.5;a+=.25){const th=th0+a*RAD,q=pace(th);if(q.r.miss<best.r.miss)best={a,...q}}
+  for(let a=best.a-.25;a<=best.a+.25;a+=.05){const th=th0+a*RAD,q=pace(th);if(q.r.miss<best.r.miss)best={a,...q}}
+  const th=th0+best.a*RAD,aim=[ball[0]+Math.sin(th)*D,ball[1]+Math.cos(th)*D];
+  const off=Math.tan(best.a*RAD)*D,rise=gAt(g,h.toLL(pin))-gAt(g,h.toLL(ball));
+  return{path:best.r.path,aim,off,rise,D,ok:best.r.miss<.08};
+}
+function readText(r){
+  if(!r)return"";const cups=Math.abs(r.off)/0.108,side=r.off>0?"right":"left";
+  const aim=Math.abs(r.off)<.05?"Aim straight at the hole":`Aim ${cups<10?cups.toFixed(1):Math.round(cups)} cups ${side} (${Math.round(Math.abs(r.off)*100)} cm)`;
+  const sl=Math.abs(r.rise)<.03?"flat":`${r.rise>0?"uphill":"downhill"} ${Math.round(Math.abs(r.rise)*100)} cm`;
+  return`${aim} · ${sl}${r.ok?"":" · rough read"}`;
+}
 const fmtP=m=>S.units==="yd"?Math.round(m*3.28084)+" ft":(m<10?m.toFixed(1):Math.round(m))+" m";
 function putting(h){const hd=H(h.ref);return hd.pg&&hd.putts==null?hd.pg:null}
 const pgStep=pg=>!pg.ball?"ball":!pg.pin?"pin":"putt";
@@ -527,6 +580,14 @@ function puttSvg(h,pg,k){
   g+=`<circle cx="${pin[0]}" cy="${-pin[1]}" r="${(pg.pin?4:3)*k}" fill="${pg.pin?"#111":"none"}" stroke="#fff" stroke-width="${2*k}" stroke-opacity="${pg.pin?1:.5}"/>`;
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];g+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#fff" stroke-width="${1.6*k}" stroke-dasharray="${4*k} ${3*k}"/>`;g+=t((a[0]+b[0])/2+6*k,-(a[1]+b[1])/2,fmtP(dist(a,pin)),12)}
   if(P.length&&pg.pin){const a=P[P.length-1];g+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${pin[0]}" y2="${-pin[1]}" stroke="#7ee08a" stroke-width="${1.8*k}"/>`;g+=t((a[0]+pin[0])/2+8*k,-(a[1]+pin[1])/2+5*k,fmtP(dist(a,pin)),20)}
+  const G=GZ[h.ref];
+  if(G&&h.green){const b=h.green.b;for(let x=Math.ceil(b[0]/3)*3;x<=b[2];x+=3)for(let y=Math.ceil(b[1]/3)*3;y<=b[3];y+=3){const q=[x,y];if(!inPoly(q,h.green.P))continue;const gr=gGrad(h,G,q);if(!gr)continue;const m=Math.hypot(gr[0],gr[1]);if(m<.004)continue;
+    // arrow points downhill; longer and redder = steeper (about 1% to 4%)
+    const L=Math.min(.6+m*60,2.4),ux=-gr[0]/m,uy=-gr[1]/m,col=m>.03?"#ff7a59":m>.015?"#ffd166":"#cfe8ff";
+    g+=`<line x1="${x-ux*L/2}" y1="${-(y-uy*L/2)}" x2="${x+ux*L/2}" y2="${-(y+uy*L/2)}" stroke="${col}" stroke-width="${1.3*k}" stroke-opacity=".85"/><circle cx="${x+ux*L/2}" cy="${-(y+uy*L/2)}" r="${1.6*k}" fill="${col}"/>`}}
+  const rd=st.read;
+  if(rd&&rd.path){g+=`<polyline points="${pp(rd.path)}" fill="none" stroke="#f4d35e" stroke-width="${2.2*k}" stroke-linecap="round"/>`;
+    g+=`<circle cx="${rd.aim[0]}" cy="${-rd.aim[1]}" r="${4*k}" fill="none" stroke="#f4d35e" stroke-width="${2*k}"/><line x1="${P[P.length-1][0]}" y1="${-P[P.length-1][1]}" x2="${rd.aim[0]}" y2="${-rd.aim[1]}" stroke="#f4d35e" stroke-opacity=".6" stroke-width="${1.2*k}" stroke-dasharray="${3*k} ${3*k}"/>`}
   P.forEach((q,i)=>g+=`<circle cx="${q[0]}" cy="${-q[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`);
   return g;
 }
@@ -546,6 +607,7 @@ $("pundo").addEventListener("click",()=>{const h=hole(),hd=H(h.ref),pg=putting(h
   if(pg.marks.length)pg.marks.pop();else if(pg.pin)delete pg.pin;else if(pg.ball){delete pg.ball;const s=hd.shots[hd.shots.length-1];if(pg.closed&&s&&s.to){delete s.to;delete s.lieEnd}delete pg.closed}else{delete hd.pg}
   save();refresh(true)});
 $("pexit").addEventListener("click",()=>{const hd=H(hole().ref);delete hd.pg;save();refresh(true)});
+$("stimp").addEventListener("click",()=>{const v=S.stimp||10;S.stimp=v>=13?7:v+1;save();toast(`Green speed: stimp ${S.stimp}`);refresh(false)});
 $("pcount").addEventListener("click",()=>{$("puttbtns").innerHTML=[0,1,2,3,4].map(n=>`<button data-p="${n}">${n}</button>`).join("");$("puttsheet").classList.add("on")});
 $("hit").addEventListener("click",()=>{
   const h=hole(),hd=H(h.ref),pos=position(),ll=h.toLL(pos.p);
