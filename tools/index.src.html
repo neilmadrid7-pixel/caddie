@@ -24,42 +24,43 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .top .ttl{flex:1;text-align:center;line-height:1.1}
 .top .ttl b{display:block;font-size:21px}
 .top .ttl span{font-size:13px;color:var(--mut)}
-.dist{position:absolute;right:8px;top:calc(64px + env(safe-area-inset-top));background:#0b120ee6;border-radius:14px;padding:6px 12px;text-align:right;line-height:1;pointer-events:none;box-shadow:0 2px 10px #0006}
-.dist div{font-size:12px;color:var(--mut);padding:3px 0}
-.dist strong{font-size:24px;color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
-.dist .m strong{font-size:44px;color:var(--acc)}
-.zbtn{position:absolute;left:8px;top:calc(64px + env(safe-area-inset-top));min-height:44px;padding:0 14px;border:0;border-radius:12px;background:#0b120ee6;font-weight:700;font-size:15px;box-shadow:0 2px 10px #0006}
+.dist{position:absolute;right:8px;top:calc(56px + env(safe-area-inset-top));background:#0b120ed9;border-radius:12px;padding:4px 9px;text-align:right;line-height:1;pointer-events:none;box-shadow:0 2px 10px #0006}
+.dist div{font-size:11px;color:var(--mut);padding:2px 0}
+.dist strong{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
+.dist .m strong{font-size:28px;color:var(--acc)}
+.zbtn{position:absolute;left:8px;top:calc(56px + env(safe-area-inset-top));min-height:36px;padding:0 10px;border:0;border-radius:10px;background:#0b120ed9;font-weight:700;font-size:13px;box-shadow:0 2px 10px #0006}
 .gps{font-size:12px;color:var(--mut);text-align:center;padding:2px 0 0}
 .gps.bad{color:#ff9d7a}
 #v-hole{position:relative}
 .mapwrap{position:absolute;inset:0;background:#2c5532;overflow:hidden}
 .hud{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;display:flex;gap:6px;align-items:stretch}
 .pill{background:#0b120ee6;border:0;border-radius:14px;box-shadow:0 2px 10px #0006}
-.hud .nav{width:48px;min-height:48px;font-size:24px;font-weight:700}
-.hud .ttl{flex:1;text-align:center;line-height:1.1;padding:5px 4px}
-.hud .ttl b{display:block;font-size:20px}
-.hud .ttl span{font-size:13px;color:var(--mut)}
+.hud .nav{width:42px;min-height:42px;font-size:20px;font-weight:700}
+.hud .ttl{flex:1;text-align:center;line-height:1.1;padding:4px}
+.hud .ttl b{display:block;font-size:17px}
+.hud .ttl span{font-size:12px;color:var(--mut)}
+.hud .ttl span i{font-style:normal;color:#ffb08a}
 body.onhole nav.tabs{display:none}
 #map{width:100%;height:100%;display:block;touch-action:manipulation}
-.flag{position:absolute;left:8px;top:calc(120px + env(safe-area-inset-top));max-width:52%;font-size:13px;background:#000b;border-radius:10px;padding:6px 10px;font-size:14px;display:none;text-align:center}
+.flag{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--cardh,130px) + 14px);max-width:90%;width:max-content;font-size:13px;background:#000b;border-radius:10px;padding:6px 10px;font-size:14px;display:none;text-align:center}
 .flag.on{display:block}
-.card{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#0b120eeb;border-radius:18px;padding:8px;box-shadow:0 4px 16px #0008}
+.card{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#0b120ee0;border-radius:16px;padding:6px;box-shadow:0 4px 16px #0008}
 .card .chips,.card .more{display:none}
 .card.open .chips{display:flex}
 .card.more .more{display:flex;margin-bottom:6px}
 .card .row+.row{margin-top:0}
-.row .dots{flex:0 0 64px;font-size:24px}
-.rec{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;background:none;border:0;padding:2px 4px 8px;text-align:left}
-.rec h2{margin:0;font-size:19px;line-height:1.15}
+.row .dots{flex:0 0 52px;font-size:20px}
+.rec{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;background:none;border:0;padding:0 4px 6px;text-align:left}
+.rec h2{margin:0;font-size:16px;line-height:1.15}
 .rec .e{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap}
-.rec .e b{display:block;font-size:20px;color:var(--go)}
+.rec .e b{display:block;font-size:17px;color:var(--go)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:5px 0;scrollbar-width:none}
 .chips button{flex:none;min-height:44px;border:1px solid #34493c;background:#1c2b22;border-radius:12px;padding:4px 10px;font-weight:600;font-size:15px;line-height:1.1}
 .chips button small{display:block;font-weight:500;font-size:12px;color:var(--mut)}
 .chips button.sel{background:var(--acc);color:#1b1a0b;border-color:var(--acc)}
 .chips button.sel small{color:#3f3c18}
 .row{display:flex;gap:8px}
-.big{flex:1;min-height:54px;border:0;border-radius:14px;font-size:20px;font-weight:800}
+.big{flex:1;min-height:44px;border:0;border-radius:12px;font-size:16px;font-weight:800}
 .go{background:var(--go);color:#0b2410}
 .alt{background:#2a3d31}
 .small{flex:1;min-height:40px;border:0;border-radius:12px;background:#1f2e25;font-weight:600;font-size:15px;color:var(--mut)}
@@ -336,7 +337,7 @@ function view(h,pos,o){
     if(!o){y0=Math.min(p[1],h.pin[1])-25;minW=Math.max(minW,60)}
   }
   // keep the hole clear of the floating controls: top bar above, shot card below
-  const topPx=st.zoom==="hole"?64:120,botPx=($("card").offsetHeight||130)+16,visH=Math.max(ht-topPx-botPx,120);
+  const ch=$("card").offsetHeight||110;document.body.style.setProperty("--cardh",ch+"px");const topPx=st.zoom==="hole"?56:96,botPx=ch+16,visH=Math.max(ht-topPx-botPx,120);
   const mpp=Math.max((y1-y0)/visH,minW/w);
   const yc=(y0+y1)/2,top=yc+visH*mpp/2+topPx*mpp;
   svg.setAttribute("viewBox",`${xc-w*mpp/2} ${-top} ${w*mpp} ${ht*mpp}`);
@@ -375,13 +376,10 @@ function refresh(force){
   let fr=dist(pos.p,h.pin),bk=fr;if(h.green){const ds=h.green.P.map(q=>dist(pos.p,q));fr=Math.min(...ds);bk=Math.max(...ds)}
   $("dist").innerHTML=`<div>Back<strong>${fmtD(bk)}</strong></div><div class="m">Pin<strong>${fmtD(dist(pos.p,h.pin))}</strong></div><div>Front<strong>${fmtD(fr)}</strong></div>`;
   const fl=$("flag");
-  let msg="";
-  if(st.placing)msg=hd.shots.some(x=>!x.to)?"Tap the map where your ball finished":"Tap the map where your ball is";
-  else if(pos.src==="gps")msg="";
-  else if(st.gps)msg=`You're not on this hole: showing ${pos.src==="tee"?"the tee":"your last ball"}. Tap Place ball to move it.`;
-  else msg=(st.gpsErr||"Waiting for GPS…");
-  if(pos.src==="gps"&&st.acc>15)msg=`GPS accuracy ±${Math.round(st.acc)} m`;
+  const msg=st.placing?(hd.shots.some(x=>!x.to)?"Tap where your ball finished":"Tap where your ball is"):"";
   fl.textContent=msg;fl.classList.toggle("on",!!msg);
+  const gs=pos.src==="gps"?(st.acc>15?`GPS ±${Math.round(st.acc)} m`:""):st.gps?"off this hole":st.gpsErr&&st.gpsErr.startsWith("No GPS here")?"no GPS":"finding GPS…";
+  if(gs)$("hsub").innerHTML=esc($("hsub").textContent)+` · <i>${gs}</i>`;
   // advice, recomputed when the position moves more than 4 m
   const curLie=pos.src==="tee"&&!hd.shots.length?"tee":lie(h,pos.p);
   if(force||!st.lastCalcPos||st.lastCalcHole!==h.ref||dist(st.lastCalcPos,pos.p)>4){
@@ -393,7 +391,7 @@ function refresh(force){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
     const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0],best=Math.min(...st.opts.map(x=>x.e));
-    $("rec").innerHTML=`<div><h2>${esc(o.pt.name)} · ${aimText(o)}</h2><div style="font-size:13px;color:var(--mut)">${lieName(curLie)} · plays to ${fmtD(o.carry)} ${ul()} · ${$("card").classList.contains("open")?"tap to hide clubs":"tap for other clubs"}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
+    $("rec").innerHTML=`<div><h2>${esc(o.pt.name)} · ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · plays to ${fmtD(o.carry)} ${ul()} · ${$("card").classList.contains("open")?"hide clubs":"other clubs ▾"}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
     $("clubs").innerHTML=st.opts.map(x=>`<button data-c="${esc(x.pt.name)}" class="${x.pt.name===st.sel?"sel":""}">${esc(x.pt.name)}${x.e===best?" ★":""}<small>${(sofar+x.e).toFixed(1)}</small></button>`).join("");
   }
   const o=st.opts.find(x=>x.pt.name===st.sel);
