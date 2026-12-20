@@ -191,6 +191,9 @@ const HOLES=COURSE.holes.map(h=>{
   for(const[k,P0]of COURSE.features){const P=P0.map(loc);if(!near(P))continue;const f={k,P,b:bbox(P)};
     if(k==="green"){const d=inPoly(pin,P)?0:Math.min(...P.map(p=>dist(p,pin)));if(d<gd){gd=d;green=f}}feats.push(f)}
   if(green&&gd<25){green.k="green18"}else green=null;
+  // fairways that belong to this hole: the line of play runs through them or right beside them
+  const samples=[];for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],n=Math.ceil(dist(a,b)/5);for(let j=0;j<=n;j++)samples.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n])}
+  for(const f of feats)if(f.k==="fairway"){const own=samples.some(q=>inB(q,f.b)&&inPoly(q,f.P))||f.P.some(q=>lineD(q,line)<12);if(!own)f.k="fairway_other"}
   const course=COURSE.course.map(loc);
   const len=line.reduce((s,p,i)=>i?s+dist(p,line[i-1]):0,0);
   return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len};
@@ -200,11 +203,11 @@ const hole=()=>HOLES.find(h=>h.ref===S.hole)||HOLES[0];
 // ---------------- lies and expected strokes ----------------
 function lie(h,p){
   if(!inPoly(p,h.course))return"ob";
-  let fw=false,gr=false,wood=false;
+  let fw=false,gr=false,wood=false,oth=false;
   for(const f of h.feats){if(!inB(p,f.b)||f.k==="cartpath")continue;if(!inPoly(p,f.P))continue;
     if(f.k==="water"||f.k==="water_hazard"||f.k==="lateral_water_hazard")return"water";
-    if(f.k==="bunker")return"bunker";if(f.k==="green18")gr=true;else if(f.k==="fairway")fw=true;else if(f.k==="wood")wood=true}
-  return gr?"green":fw?"fairway":wood?"trees":"rough";
+    if(f.k==="bunker")return"bunker";if(f.k==="green18")gr=true;else if(f.k==="fairway")fw=true;else if(f.k==="wood")wood=true;else if(f.k==="fairway_other"||f.k==="green")oth=true}
+  return gr?"green":fw?"fairway":wood?"trees":oth?"otherhole":"rough";
 }
 const interp=(t,x)=>{if(x<=t[0][0])return t[0][1];for(let i=1;i<t.length;i++)if(x<=t[i][0]){const a=t[i-1],b=t[i];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}const a=t[t.length-2],b=t[t.length-1];return b[1]+(b[1]-a[1])*(x-b[0])/(b[0]-a[0])};
 // rough tables for a mid-handicap player, metres to the hole
@@ -217,6 +220,7 @@ function E(l,d,fromD){
   if(l==="bunker")return b+(d<40?0.35:0.45);if(l==="trees")return b+0.7;
   if(l==="water")return 1.2+interp(FW,d+5);
   if(l==="ob")return 2+interp(FW,fromD);
+  if(l==="otherhole")return b+0.5; // on a neighbouring hole: bad angle, trees in the way, other players
   return b;
 }
 
@@ -250,7 +254,7 @@ const clubs=()=>S.bag.filter(c=>c.on&&c.avg>0).sort((a,b)=>b.avg-a.avg);
 // ---------------- aim optimiser ----------------
 const dirv=t=>[Math.sin(t),Math.cos(t)],rightv=t=>[Math.cos(t),-Math.sin(t)];
 function landing(pos,pt,th,carry,z){const d=dirv(th),r=rightv(th),al=carry+pt.sD*z[1],la=pt.bias+pt.sL*z[0];return[pos[0]+d[0]*al+r[0]*la,pos[1]+d[1]*al+r[1]*la]}
-function evalAim(h,pos,pt,th,carry,n){const fromD=dist(pos,h.pin);let s=0;for(let i=0;i<n;i++){const p=landing(pos,pt,th,carry,Z[i]);s+=E(lie(h,p),dist(p,h.pin),fromD)}return 1+s/n}
+function evalAim(h,pos,pt,th,carry,n){const fromD=dist(pos,h.pin);let s=0;for(let i=0;i<n;i++){const p=landing(pos,pt,th,carry,Z[i]);const off=lineD(p,h.line);s+=E(lie(h,p),dist(p,h.pin),fromD)+(off>30?Math.min(0.025*(off-30),0.8):0)}return 1+s/n}
 function bestFor(h,pos,pt){
   const dp=dist(pos,h.pin),th0=Math.atan2(h.pin[0]-pos[0],h.pin[1]-pos[1]),carry=Math.min(pt.avg,dp+5);
   let best={e:1e9,a:0};
@@ -292,8 +296,8 @@ if("geolocation"in navigator){
 
 // ---------------- drawing ----------------
 const svg=$("map");
-const COL={fairway:"#5cab52",green:"#79c96a",green18:"#a6ec8c",bunker:"#ead9a3",water:"#3a8fd0",water_hazard:"#3a8fd0",lateral_water_hazard:"#3a8fd0",wood:"#1f4726",tee:"#6dbb60",rough:"#3c7a3e"};
-const ORDER=["wood","rough","fairway","tee","green","water","water_hazard","lateral_water_hazard","green18","bunker"];
+const COL={fairway:"#5cab52",fairway_other:"#4f9a48",green:"#79c96a",green18:"#a6ec8c",bunker:"#ead9a3",water:"#3a8fd0",water_hazard:"#3a8fd0",lateral_water_hazard:"#3a8fd0",wood:"#1f4726",tee:"#6dbb60",rough:"#3c7a3e"};
+const ORDER=["wood","rough","fairway_other","fairway","tee","green","water","water_hazard","lateral_water_hazard","green18","bunker"];
 const pp=P=>P.map(p=>p[0].toFixed(1)+","+(-p[1]).toFixed(1)).join(" ");
 let baseFor=null,baseSvg="";
 function base(h){
@@ -360,7 +364,7 @@ function draw(){
   if(pos.src!=="gps")s+=`<circle cx="${pos.p[0]}" cy="${-pos.p[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`;
   svg.innerHTML=s;
 }
-const lieName=l=>({tee:"Tee",fairway:"Fairway",rough:"Rough",bunker:"Bunker",trees:"Trees",water:"Water",green:"Green",ob:"Out of bounds"}[l]||l);
+const lieName=l=>({tee:"Tee",fairway:"Fairway",rough:"Rough",bunker:"Bunker",trees:"Trees",water:"Water",green:"Green",ob:"Out of bounds",otherhole:"Another hole"}[l]||l);
 function aimText(o){const m=Math.round(Math.abs(Math.tan(o.off*RAD)*Math.min(o.carry,o.dp))*U());return m<2?"aim at the flag":`aim ${m} ${ul()} ${o.off<0?"left":"right"}`}
 function refresh(force){
   const h=hole(),hd=H(h.ref),pos=position();
