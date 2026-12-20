@@ -379,7 +379,8 @@ function draw(){
     s+=`<line x1="${aim[0]}" y1="${-aim[1]}" x2="${h.pin[0]}" y2="${-h.pin[1]}" stroke="#fff" stroke-opacity=".5" stroke-width="${1.2*k}" stroke-dasharray="${4*k} ${3*k}"/>`;
     const lab=(x,y,t)=>`<text x="${x}" y="${y}" font-size="${16*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${t}</text>`;
     s+=lab(aim[0]+9*k,-aim[1]+5*k,fmtD(o.carry));
-    const rest=dist(aim,h.pin);if(rest>15){const mx=(aim[0]+h.pin[0])/2,my=(aim[1]+h.pin[1])/2;s+=lab(mx+7*k,-my,fmtD(rest))}
+    // what's left to the pin, right under the aim number so it stays on screen on long holes
+    const rest=dist(aim,h.pin);if(rest>8)s+=`<text x="${aim[0]+9*k}" y="${-aim[1]+21*k}" font-size="${12*k}" font-weight="700" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${fmtD(rest)} to pin</text>`;
     s+=`<line x1="${p[0]}" y1="${-p[1]}" x2="${aim[0]}" y2="${-aim[1]}" stroke="#fff" stroke-width="${1.6*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${5*k}" fill="none" stroke="#fff" stroke-width="${1.8*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${1.5*k}" fill="#fff"/>`;
   }
   if(st.gps){const g=h.loc(st.gps);if(onHole(h,g)){s+=`<circle cx="${g[0]}" cy="${-g[1]}" r="${Math.min(st.acc||5,30)}" fill="#4aa3ff22" stroke="#4aa3ff66"/><circle cx="${g[0]}" cy="${-g[1]}" r="${5*k}" fill="#4aa3ff" stroke="#fff" stroke-width="${1.6*k}"/>`}}
@@ -392,8 +393,8 @@ function measureSvg(){
   const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}" font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
   let g=`<polyline points="${pp([p,m,h.pin])}" fill="none" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${11*k}" fill="#7ee08a33" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${2.5*k}" fill="#7ee08a"/>`;
   g+=t(m[0]+14*k,-m[1]+6*k,fmtD(dist(p,m)),22);
-  const mx=(m[0]+h.pin[0])/2,my=(m[1]+h.pin[1])/2;if(dist(m,h.pin)>20)g+=t(mx+8*k,-my,fmtD(dist(m,h.pin)),15);
-  if(st.mE&&!st.drag)g+=t(m[0]+14*k,-m[1]+24*k,`${esc(st.mE.club)} · exp ${st.mE.e}`,12);
+  if(dist(m,h.pin)>8)g+=t(m[0]+14*k,-m[1]+23*k,`${fmtD(dist(m,h.pin))} to pin`,13);
+  if(st.mE&&!st.drag)g+=t(m[0]+14*k,-m[1]+39*k,`${esc(st.mE.club)} · exp ${st.mE.e}`,12);
   return g;
 }
 function drawMeasure(){const l=document.getElementById("LM");if(l)l.innerHTML=measureSvg()}
