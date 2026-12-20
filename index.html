@@ -48,6 +48,10 @@ body.onhole nav.tabs{display:none}
 .card .chips,.card .more{display:none}
 .card.open .chips{display:flex}
 .card.more .more{display:flex;margin-bottom:6px}
+.card .prow{display:none}
+body.putting .card .prow{display:flex}
+body.putting .card .main,body.putting .card .more,body.putting .card .chips{display:none!important}
+body.putting #zoom{display:none}
 .card .row+.row{margin-top:0}
 .row .dots{flex:0 0 52px;font-size:20px}
 .rec{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;background:none;border:0;padding:0 4px 6px;text-align:left}
@@ -101,7 +105,7 @@ input[type=checkbox]{width:24px;height:24px}
 .stats div{background:#16231b;border-radius:10px;padding:8px;font-size:12px;color:var(--mut)}
 .stats b{display:block;font-size:22px;color:var(--ink)}
 .note{font-size:13px;color:#7f968a;margin-top:10px}
-.toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#000d;padding:10px 16px;border-radius:12px;font-weight:600;display:none;z-index:9}
+.toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translateX(-50%);background:#000d;padding:10px 16px;border-radius:12px;font-weight:600;display:none;z-index:9}
 .toast.on{display:block}
 </style>
 </head>
@@ -124,7 +128,8 @@ input[type=checkbox]{width:24px;height:24px}
    <button class="rec" id="rec" aria-expanded="false"></button>
    <div class="chips" id="clubs"></div>
    <div class="row more"><button class="small" id="pen">Penalty +1</button><button class="small" id="undo">Undo</button><button class="small" id="where">Place ball</button></div>
-   <div class="row"><button class="big go" id="hit">Hit</button><button class="big alt" id="green">On green</button><button class="big alt dots" id="dots" aria-label="More options" aria-expanded="false">⋯</button></div>
+   <div class="row prow"><button class="big go" id="holed">Holed</button><button class="small" id="pundo">Undo</button><button class="small" id="pcount">Just count</button><button class="small" id="pexit">Back</button></div>
+   <div class="row main"><button class="big go" id="hit">Hit</button><button class="big alt" id="green">On green</button><button class="big alt dots" id="dots" aria-label="More options" aria-expanded="false">⋯</button></div>
   </div>
  </section>
 
@@ -170,7 +175,7 @@ function round(){let r=S.rounds.find(r=>r.id===S.cur);if(!r){r={id:Date.now(),da
 function H(ref){const r=round();return r.holes[ref]||(r.holes[ref]={shots:[],putts:null,pen:0})}
 
 const $=id=>document.getElementById(id);
-const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1800)};
+const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)};
 const U=()=>S.units==="yd"?1.09361:1, ul=()=>S.units==="yd"?"yd":"m";
 const fmtD=m=>Math.round(m*U());
 
@@ -316,21 +321,32 @@ function base(h){
     const a=(NE[0]-NW[0])/im.pw,b=-(NE[1]-NW[1])/im.pw,c=(SW[0]-NW[0])/im.ph,d=-(SW[1]-NW[1])/im.ph;
     s+=`<image href="${im.src}" width="${im.pw}" height="${im.ph}" preserveAspectRatio="none" transform="matrix(${a} ${b} ${c} ${d} ${NW[0]} ${-NW[1]})"/>`;
     s+=`<polygon points="${pp(h.course)}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-    if(h.green)s+=`<polygon points="${pp(h.green.P)}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1"/>`;
   }else{
     s+=`<polygon points="${pp(h.course)}" fill="#2f5a35" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4"/>`;
     for(const k of ORDER)for(const f of h.feats)if(f.k===k)s+=`<polygon points="${pp(f.P)}" fill="${COL[k]}" stroke="#0003" stroke-width=".6"/>`;
     for(const f of h.feats)if(f.k==="cartpath")s+=`<polyline points="${pp(f.P)}" fill="none" stroke="#c9c3b0" stroke-opacity=".55" stroke-width="2.2"/>`;
   }
+  baseFor=h.ref;baseSvg=s;return s;
+}
+// the parts drawn over the map that change with the mode: putting zooms in far, so it draws them thinner and leaves out the big flag
+function marks(h,putt,k){
+  const im=(typeof IMGS!=="undefined"&&IMGS)?IMGS[h.ref]:null;let s="";
+  if(im&&h.green)s+=`<polygon points="${pp(h.green.P)}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${putt?1.4*k:1}"/>`;
+  if(putt)return s;
   s+=`<polyline points="${pp(h.line)}" fill="none" stroke="#ffffff55" stroke-width="1" stroke-dasharray="3 4"/>`;
   s+=`<rect x="-6" y="-4" width="12" height="8" rx="2" fill="#e0f2d8" opacity=".9"/>`;
   const P=h.pin;s+=`<line x1="${P[0]}" y1="${-P[1]}" x2="${P[0]}" y2="${-P[1]-18}" stroke="#fff" stroke-width="1.4"/><polygon points="${P[0]},${-P[1]-18} ${P[0]+10},${-P[1]-15} ${P[0]},${-P[1]-12}" fill="#e63946"/><circle cx="${P[0]}" cy="${-P[1]}" r="1.8" fill="#111"/>`;
-  baseFor=h.ref;baseSvg=s;return s;
+  return s;
 }
 function view(h,pos,o){
   const w=svg.clientWidth||360,ht=svg.clientHeight||400;
   let y0,y1,xc,minW;
-  if(st.zoom==="hole"){
+  const pg=putting(h);
+  if(pg){
+    // putting: the green fills the screen, with your ball and the hole in view
+    const pts=[...(h.green?h.green.P:[]),h.pin,...pgPts(h,pg)];if(pos.src==="gps")pts.push(pos.p);
+    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);y0=Math.min(...ys)-4;y1=Math.max(...ys)+4;xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(...xs)-Math.min(...xs)+8;
+  }else if(st.zoom==="hole"){
     const ys=[...h.line.map(p=>p[1]),h.pin[1]];y0=Math.min(...ys)-20;y1=Math.max(...ys)+25;
     const xs=h.line.map(p=>p[0]);xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(...xs)-Math.min(...xs)+70;
   }else{
@@ -351,10 +367,12 @@ function view(h,pos,o){
 function draw(){
   const h=hole(),hd=H(h.ref),pos=position();
   const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0];
-  const mpp=view(h,pos,lie(h,pos.p)!=="green"?o:null),k=mpp*1.4;
-  let s=base(h);
+  const pg=putting(h);
+  const mpp=view(h,pos,!pg&&lie(h,pos.p)!=="green"?o:null),k=mpp*1.4;
+  let s=base(h)+marks(h,!!pg,k);
   for(const sh of hd.shots){if(!sh.to)continue;const a=h.loc(sh.from),b=h.loc(sh.to);s+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#fff" stroke-opacity=".8" stroke-width="${1.6*k}" stroke-dasharray="${4*k} ${3*k}"/><circle cx="${a[0]}" cy="${-a[1]}" r="${2.4*k}" fill="#fff"/>`}
-  if(o&&lie(h,pos.p)!=="green"){
+  if(pg)s+=puttSvg(h,pg,k);
+  if(!pg&&o&&lie(h,pos.p)!=="green"){
     const p=pos.p,d=dirv(o.th),r=rightv(o.th),aim=[p[0]+d[0]*o.carry,p[1]+d[1]*o.carry],c=[aim[0]+r[0]*o.pt.bias,aim[1]+r[1]*o.pt.bias];
     const rot=o.th/RAD;
     s+=`<g transform="translate(${c[0]},${-c[1]}) rotate(${rot})"><ellipse rx="${o.pt.sL*2.146}" ry="${o.pt.sD*2.146}" fill="#f4d35e26" stroke="#f4d35e" stroke-width="${1.6*k}"/><ellipse rx="${o.pt.sL*1.177}" ry="${o.pt.sD*1.177}" fill="none" stroke="#f4d35e" stroke-width="${k}" stroke-dasharray="${3*k} ${2*k}"/></g>`;
@@ -365,7 +383,7 @@ function draw(){
     s+=`<line x1="${p[0]}" y1="${-p[1]}" x2="${aim[0]}" y2="${-aim[1]}" stroke="#fff" stroke-width="${1.6*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${5*k}" fill="none" stroke="#fff" stroke-width="${1.8*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${1.5*k}" fill="#fff"/>`;
   }
   if(st.gps){const g=h.loc(st.gps);if(onHole(h,g)){s+=`<circle cx="${g[0]}" cy="${-g[1]}" r="${Math.min(st.acc||5,30)}" fill="#4aa3ff22" stroke="#4aa3ff66"/><circle cx="${g[0]}" cy="${-g[1]}" r="${5*k}" fill="#4aa3ff" stroke="#fff" stroke-width="${1.6*k}"/>`}}
-  if(pos.src!=="gps")s+=`<circle cx="${pos.p[0]}" cy="${-pos.p[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`;
+  if(pos.src!=="gps"&&!pg)s+=`<circle cx="${pos.p[0]}" cy="${-pos.p[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`;
   st.k=k;svg.innerHTML=`<g>${s}</g><g id="LM">${measureSvg()}</g>`;
 }
 // your own target: tap to drop it, drag it to move it, tap it again to clear it
@@ -405,7 +423,17 @@ function refresh(force){
     st.opts=curLie==="green"?[]:options(h,pos.p);st.lastCalcPos=pos.p;st.lastCalcHole=h.ref;
     if(st.opts.length){const best=st.opts.reduce((a,b)=>b.e<a.e?b:a);if(!st.userSel||!st.opts.some(x=>x.pt.name===st.sel)){st.sel=best.pt.name;st.userSel=false}}
   }
-  const sofar=hd.shots.length+hd.pen;
+  const sofar=hd.shots.length+hd.pen,pg=putting(h);
+  document.body.classList.toggle("putting",!!pg);
+  if(pg){
+    const step=pgStep(pg),P=pgPts(h,pg),last=P[P.length-1];
+    const msg2=step==="ball"?"Tap where your ball is on the green":step==="pin"?"Now tap the hole":"Tap where each putt stops, then Holed";
+    fl.textContent=msg2;fl.classList.add("on");
+    $("rec").innerHTML=`<div><h2>Putting${pg.marks.length?` · putt ${pg.marks.length+1}`:""}</h2><div style="font-size:12px;color:var(--mut)">${step==="putt"?`${sofar+pg.marks.length} strokes so far`:"Wrong spot? Undo removes the last mark"}</div></div><div class="e">${step==="putt"?"To hole":"Strokes"}<b>${step==="putt"?fmtP(dist(last,pgPin(h,pg))):sofar}</b></div>`;
+    $("dist").innerHTML=step==="putt"?`<div class="m">Putt<strong>${fmtP(dist(last,pgPin(h,pg)))}</strong></div>`:$("dist").innerHTML;
+    $("holed").disabled=step!=="putt";$("holed").style.opacity=step==="putt"?1:.45;
+    draw();return;
+  }
   if(curLie==="green"||!st.opts.length){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
@@ -421,29 +449,64 @@ function refresh(force){
 const esc=t=>String(t).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 
 // ---------------- actions ----------------
-function closeOpen(hd,ll,h){const open=hd.shots.filter(s=>!s.to).pop();if(open){open.to=ll;open.lieEnd=lie(h,h.loc(ll))}}
+function closeOpen(hd,ll,h){const open=hd.shots.filter(s=>!s.to).pop();if(open){open.to=ll;open.lieEnd=lie(h,h.loc(ll));delete open.approx}return open}
+const shotLen=(h,s)=>fmtD(dist(h.loc(s.from),h.loc(s.to)));
+const savedMsg=(h,s)=>`Saved: ${s.partial?"wedge":s.club}, ${shotLen(h,s)} ${ul()}`;
+// ---------------- putting ----------------
+const fmtP=m=>S.units==="yd"?Math.round(m*3.28084)+" ft":(m<10?m.toFixed(1):Math.round(m))+" m";
+function putting(h){const hd=H(h.ref);return hd.pg&&hd.putts==null?hd.pg:null}
+const pgStep=pg=>!pg.ball?"ball":!pg.pin?"pin":"putt";
+const pgPin=(h,pg)=>pg.pin?h.loc(pg.pin):h.pin;
+const pgPts=(h,pg)=>[...(pg.ball?[pg.ball]:[]),...pg.marks].map(h.loc);
+function puttSvg(h,pg,k){
+  const P=pgPts(h,pg),pin=pgPin(h,pg);let g="";
+  const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}" font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
+  // the hole
+  g+=`<circle cx="${pin[0]}" cy="${-pin[1]}" r="${(pg.pin?4:3)*k}" fill="${pg.pin?"#111":"none"}" stroke="#fff" stroke-width="${2*k}" stroke-opacity="${pg.pin?1:.5}"/>`;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];g+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#fff" stroke-width="${1.6*k}" stroke-dasharray="${4*k} ${3*k}"/>`;g+=t((a[0]+b[0])/2+6*k,-(a[1]+b[1])/2,fmtP(dist(a,pin)),12)}
+  if(P.length&&pg.pin){const a=P[P.length-1];g+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${pin[0]}" y2="${-pin[1]}" stroke="#7ee08a" stroke-width="${1.8*k}"/>`;g+=t((a[0]+pin[0])/2+8*k,-(a[1]+pin[1])/2+5*k,fmtP(dist(a,pin)),20)}
+  P.forEach((q,i)=>g+=`<circle cx="${q[0]}" cy="${-q[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`);
+  return g;
+}
+function pgTap(h,p){
+  const hd=H(h.ref),pg=hd.pg,ll=h.toLL(p),step=pgStep(pg);
+  if(step==="ball"){pg.ball=ll;const s=closeOpen(hd,ll,h);if(s){pg.closed=true;toast(savedMsg(h,s))}}
+  else if(step==="pin")pg.pin=ll;
+  else pg.marks.push(ll);
+  save();refresh(false);
+}
+function finishHole(h,hd){
+  const sc=hd.shots.length+hd.pen+hd.putts;toast(`Hole ${h.ref}: ${sc} (${sc-h.par>0?"+":""}${sc-h.par===0?"par":sc-h.par}) · ${hd.putts} putt${hd.putts===1?"":"s"}`);
+  if(h.ref<18){S.hole=h.ref+1;save()}st.userSel=false;st.measure=null;refresh(true);
+}
+$("holed").addEventListener("click",()=>{const h=hole(),hd=H(h.ref),pg=putting(h);if(!pg||pgStep(pg)!=="putt")return;pg.holed=true;hd.putts=pg.marks.length+1;delete hd.ball;save();finishHole(h,hd)});
+$("pundo").addEventListener("click",()=>{const h=hole(),hd=H(h.ref),pg=putting(h);if(!pg)return;
+  if(pg.marks.length)pg.marks.pop();else if(pg.pin)delete pg.pin;else if(pg.ball){delete pg.ball;const s=hd.shots[hd.shots.length-1];if(pg.closed&&s&&s.to){delete s.to;delete s.lieEnd}delete pg.closed}else{delete hd.pg}
+  save();refresh(true)});
+$("pexit").addEventListener("click",()=>{const hd=H(hole().ref);delete hd.pg;save();refresh(true)});
+$("pcount").addEventListener("click",()=>{$("puttbtns").innerHTML=[0,1,2,3,4].map(n=>`<button data-p="${n}">${n}</button>`).join("");$("puttsheet").classList.add("on")});
 $("hit").addEventListener("click",()=>{
   const h=hole(),hd=H(h.ref),pos=position(),ll=h.toLL(pos.p);
   const o=st.opts.find(x=>x.pt.name===st.sel);if(!o){toast("You're on the green: use On green");return}
-  closeOpen(hd,ll,h);
+  const prev=closeOpen(hd,ll,h);
   const d=dirv(o.th),aim=st.measure?h.toLL(st.measure):h.toLL([pos.p[0]+d[0]*o.carry,pos.p[1]+d[1]*o.carry]);st.measure=null;st.mE=null;
   hd.shots.push({club:o.pt.partial?o.pt.club:o.pt.name,partial:!!o.pt.partial,from:ll,aim,lie:pos.src==="tee"&&!hd.shots.length?"tee":lie(h,pos.p),ts:Date.now()});
-  delete hd.ball;st.userSel=false;if(pos.src!=="gps")st.placing=true;save();wake();toast(`Shot ${hd.shots.length} logged: ${o.pt.partial?"wedge":o.pt.name}`);refresh(true);
+  delete hd.ball;st.userSel=false;if(pos.src!=="gps")st.placing=true;save();wake();toast(prev?`${savedMsg(h,prev)} · now ${o.pt.partial?"wedge":o.pt.name}`:`Shot ${hd.shots.length}: ${o.pt.partial?"wedge":o.pt.name} from here`);refresh(true);
 });
 $("green").addEventListener("click",()=>{
-  $("puttbtns").innerHTML=[0,1,2,3,4].map(n=>`<button data-p="${n}">${n}</button>`).join("");$("puttsheet").classList.add("on");
+  const h=hole(),hd=H(h.ref);hd.pg={marks:[]};st.measure=null;$("card").classList.remove("open","more");save();wake();refresh(true);
 });
 $("puttbtns").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;const h=hole(),hd=H(h.ref),pos=position();
-  const open=hd.shots.filter(s=>!s.to).pop();closeOpen(hd,h.toLL(pos.src==="gps"?pos.p:h.pin),h);if(open&&pos.src!=="gps")open.approx=true;hd.putts=+b.dataset.p;delete hd.ball;save();$("puttsheet").classList.remove("on");
-  const sc=hd.shots.length+hd.pen+hd.putts;toast(`Hole ${h.ref}: ${sc} (${sc-h.par>0?"+":""}${sc-h.par===0?"par":sc-h.par})`);
-  if(h.ref<18){S.hole=h.ref+1;save()}st.userSel=false;refresh(true);
+  const open=hd.shots.filter(s=>!s.to).pop();
+  if(open){const at=hd.pg&&hd.pg.ball?hd.pg.ball:h.toLL(pos.src==="gps"?pos.p:h.pin);closeOpen(hd,at,h);if(!(hd.pg&&hd.pg.ball)&&pos.src!=="gps")open.approx=true}
+  hd.putts=+b.dataset.p;delete hd.ball;save();$("puttsheet").classList.remove("on");finishHole(h,hd);
 });
 $("puttcancel").addEventListener("click",()=>$("puttsheet").classList.remove("on"));
 $("pen").addEventListener("click",()=>{const hd=H(hole().ref);hd.pen++;save();toast("Penalty stroke added");refresh(false)});
 $("undo").addEventListener("click",()=>{
   const hd=H(hole().ref);
-  if(hd.putts!=null){hd.putts=null;toast("Putts removed")}
+  if(hd.putts!=null){hd.putts=null;if(hd.pg){delete hd.pg.holed}toast("Putts removed")}
   else if(hd.pen){hd.pen--;toast("Penalty removed")}
   else if(hd.shots.length){const s=hd.shots.pop();const prev=hd.shots[hd.shots.length-1];if(prev&&prev.to&&JSON.stringify(prev.to)===JSON.stringify(s.from)){delete prev.to;delete prev.lieEnd}toast("Last shot removed")}
   else{toast("Nothing to undo");return}
@@ -459,6 +522,7 @@ let down=null;
 svg.addEventListener("pointerdown",e=>{
   const p=svgPt(e),k=st.k||1;
   if(st.placing){down={place:true};return}
+  if(putting(hole())){down={putt:true,x:e.clientX,y:e.clientY};return}
   // grab the existing target if the finger lands near it, otherwise drop a new one there
   down={x:e.clientX,y:e.clientY,moved:false,grabbed:!!(st.measure&&dist(st.measure,p)<16*k)};
   if(!down.grabbed){st.measure=p;st.mE=null}
@@ -471,7 +535,8 @@ svg.addEventListener("pointermove",e=>{
 });
 const up=e=>{
   if(!down)return;const d=down;down=null;
-  if(d.place){const h=hole(),p=svgPt(e);st.placing=false;const hd=H(h.ref),ll=h.toLL(p);closeOpen(hd,ll,h);hd.ball=ll;st.measure=null;save();refresh(true);return}
+  if(d.putt){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<12)pgTap(hole(),svgPt(e));return}
+  if(d.place){const h=hole(),p=svgPt(e);st.placing=false;const hd=H(h.ref),ll=h.toLL(p);const ps=closeOpen(hd,ll,h);if(ps)toast(savedMsg(h,ps));hd.ball=ll;st.measure=null;save();refresh(true);return}
   st.drag=false;
   if(d.grabbed&&!d.moved){st.measure=null;st.mE=null;drawMeasure();return}
   measureE();drawMeasure();
@@ -484,6 +549,20 @@ let lock=null;async function wake(){try{if(!lock&&navigator.wakeLock){lock=await
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.rounds.length)wake()});
 
 // ---------------- scorecard ----------------
+function puttStats(){
+  // every tracked green in every round: each putt's start distance, and whether it dropped
+  const B=[[0,1.5,"Under 1.5 m"],[1.5,3,"1.5 to 3 m"],[3,6,"3 to 6 m"],[6,12,"6 to 12 m"],[12,1e9,"Over 12 m"]].map(b=>({b,n:0,in:0}));
+  let greens=0,putts=0,first=0,three=0,one=0;
+  for(const r of S.rounds)for(const ref in r.holes){const hd=r.holes[ref],pg=hd.pg;if(!pg||!pg.holed||!pg.ball||!pg.pin)continue;const h=HOLES.find(x=>String(x.ref)===String(ref));if(!h)continue;
+    const pin=h.loc(pg.pin),P=[pg.ball,...pg.marks].map(h.loc);greens++;putts+=P.length;first+=dist(P[0],pin);if(P.length>=3)three++;if(P.length===1)one++;
+    P.forEach((q,i)=>{const d=dist(q,pin),x=B.find(o=>d>=o.b[0]&&d<o.b[1]);x.n++;if(i===P.length-1)x.in++})}
+  if(!greens)return`<h3 style="margin-top:18px">Putting</h3><p>Tap <b>On green</b> on a hole, then tap your ball, the hole and where each putt stops. Your putting stats build up here.</p>`;
+  const pc=(a,b)=>b?Math.round(100*a/b)+"%":"–",fm=m=>S.units==="yd"?Math.round(m*3.28084)+" ft":m.toFixed(1)+" m";
+  const lab=t=>S.units==="yd"?t.replace("1.5 m","5 ft").replace("3 m","10 ft").replace("6 m","20 ft").replace("12 m","40 ft").replace(/1\.5 to/,"5 to").replace(/^3 to/,"10 to").replace(/^6 to/,"20 to"):t;
+  return`<h3 style="margin-top:18px">Putting</h3><p>From ${greens} green${greens>1?"s":""} you tracked, all rounds.</p>
+  <div class="stats"><div>Putts per green<b>${(putts/greens).toFixed(2)}</b></div><div>First putt<b>${fm(first/greens)}</b></div><div>1-putts / 3-putts<b>${one} / ${three}</b></div></div>
+  <table><thead><tr><th class="l">Putt length</th><th>Putts</th><th>Holed</th></tr></thead><tbody>${B.filter(x=>x.n).map(x=>`<tr><td class="l">${lab(x.b[2])}</td><td>${x.n}</td><td>${pc(x.in,x.n)}</td></tr>`).join("")}</tbody></table>`;
+}
 function drawCard(){
   const r=round();let tp=0,ts=0,tpu=0,played=0;
   const rows=HOLES.map(h=>{const hd=r.holes[h.ref];const done=hd&&hd.putts!=null;const sc=done?hd.shots.length+hd.pen+hd.putts:null;
@@ -495,6 +574,7 @@ function drawCard(){
   <table><thead><tr><th>Hole</th><th>Par</th><th>SI</th><th>${ul()}</th><th>Score</th><th>Putts</th></tr></thead><tbody>${rows}
   <tr class="tot"><td class="l" colspan="3">Total</td><td>${fmtD(HOLES.reduce((s,h)=>s+h.len,0))}</td><td>${played?ts:""}</td><td>${played?tpu:""}</td></tr></tbody></table>
   <div class="row" style="margin-top:14px"><button class="big alt" id="newround">Start a new round</button></div>
+  ${puttStats()}
   <p class="note">Tap a hole to go to it. Hole lengths are measured along the map's line of play, from the tee to the pin.</p>`;
 }
 $("cardpane").addEventListener("click",e=>{
