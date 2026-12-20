@@ -82,6 +82,10 @@ tr.cur td{background:#203127}
 input[type=number]{width:88px;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line);background:#0c140f;color:var(--ink);text-align:right}
 input[type=checkbox]{width:24px;height:24px}
 .bag td{padding:6px 2px}
+.cname{width:100%;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line);background:#0c140f;color:var(--ink)}
+.del{width:44px;height:44px;border:0;border-radius:10px;background:#2a1d1a;color:#ffb08a;font-size:18px}
+.addc{display:flex;flex-wrap:wrap;gap:6px}
+.addc button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#1c2b22;font-weight:600}
 .seg{display:flex;gap:6px;margin:6px 0 14px}
 .seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#1c2b22;font-weight:700}
 .seg button.sel{background:var(--acc);color:#1b1a0b}
@@ -522,9 +526,11 @@ $("pchips").addEventListener("click",e=>{const b=e.target.closest("button");if(b
 function drawBag(){
   $("bagpane").innerHTML=`<h3>Your bag</h3><p>Set how far you hit each club in total, carry plus roll, on a normal swing. The app learns from your shots from here on.</p>
   <div class="seg" id="units"><button data-u="m" class="${S.units==="m"?"sel":""}">Metres</button><button data-u="yd" class="${S.units==="yd"?"sel":""}">Yards</button></div>
-  <table class="bag"><thead><tr><th class="l">Club</th><th>In bag</th><th>Total (${ul()})</th></tr></thead><tbody>
-  ${S.bag.map((c,i)=>`<tr><td class="l">${esc(c.name)}</td><td><input type="checkbox" id="on${i}" data-i="${i}" ${c.on?"checked":""} aria-label="${esc(c.name)} in bag"></td><td><input type="number" id="avg${i}" data-i="${i}" inputmode="numeric" value="${fmtD(c.avg)}" aria-label="${esc(c.name)} distance"></td></tr>`).join("")}
+  <table class="bag"><thead><tr><th class="l">Club (tap to rename)</th><th>Total (${ul()})</th><th></th></tr></thead><tbody>
+  ${S.bag.map((c,i)=>`<tr><td class="l"><input type="text" class="cname" id="nm${i}" data-i="${i}" value="${esc(c.name)}" aria-label="Club name"></td><td><input type="number" id="avg${i}" data-i="${i}" inputmode="numeric" value="${fmtD(c.avg)}" aria-label="${esc(c.name)} distance"></td><td><button class="del" data-del="${i}" aria-label="Remove ${esc(c.name)}">✕</button></td></tr>`).join("")}
   </tbody></table>
+  <p style="margin-top:12px">Add a club:</p>
+  <div class="addc">${["3 hybrid","4 hybrid","4 iron","3 iron","5 wood","50°","52°","54°","56°","58°","60°","Other"].map(n=>`<button data-add="${n}">+ ${n}</button>`).join("")}</div>
   <h3 style="margin-top:20px">Your data</h3><p>Everything stays on this phone. Save a backup now and then.</p>
   <div class="row"><button class="big alt" id="exp">Save backup</button><label class="big alt" style="display:flex;align-items:center;justify-content:center">Restore<input type="file" id="imp" accept="application/json" hidden></label></div>
   <p class="note">Course map: Golf Santander from OpenStreetMap, © OpenStreetMap contributors (ODbL). Aerial photos: PNOA, © Instituto Geográfico Nacional de España (CC BY 4.0). Expected scores use rough tables for a mid-handicap player.</p>`;
@@ -532,12 +538,19 @@ function drawBag(){
 $("bagpane").addEventListener("change",e=>{
   const t=e.target,i=+t.dataset.i;
   if(t.type==="checkbox")S.bag[i].on=t.checked;
+  if(t.classList.contains("cname")){const old=S.bag[i].name,nw=t.value.trim();
+    if(!nw||S.bag.some((c,j)=>j!==i&&c.name===nw)){t.value=old;toast("Each club needs its own name");return}
+    S.bag[i].name=nw;for(const r of S.rounds)for(const k in r.holes)for(const sh of r.holes[k].shots)if(sh.club===old)sh.club=nw}
   if(t.type==="number"){const v=+t.value;if(v>0)S.bag[i].avg=v/U()}
   if(t.id==="imp"&&t.files[0]){t.files[0].text().then(x=>{try{const d=JSON.parse(x);if(d.bag&&d.rounds){S=d;save();toast("Backup restored");drawBag()}else toast("That file isn't a caddie backup")}catch(err){toast("Couldn't read that file")}})}
   save();st.lastCalcPos=null;
 });
 $("bagpane").addEventListener("click",e=>{
   const u=e.target.closest("[data-u]");if(u){S.units=u.dataset.u;save();drawBag();return}
+  const dl=e.target.closest("[data-del]");if(dl){const i=+dl.dataset.del;if(dl.dataset.sure){const n=S.bag[i].name;S.bag.splice(i,1);save();st.lastCalcPos=null;drawBag();toast(n+" removed")}else{dl.dataset.sure=1;dl.textContent="Sure?";dl.style.width="64px"}return}
+  const ad=e.target.closest("[data-add]");if(ad){let n=ad.dataset.add==="Other"?"New club":ad.dataset.add,k=2;const base=n;while(S.bag.some(c=>c.name===n))n=base+" ("+(k++)+")";
+    const deg=parseInt(n),guess=/°/.test(n)?Math.max(40,Math.round(150-(deg-46)*6)):{"3 hybrid":190,"4 hybrid":180,"4 iron":175,"3 iron":185,"5 wood":195}[base]||100;
+    S.bag.push({name:n,avg:guess,on:true});S.bag.sort((a,b)=>b.avg-a.avg);save();st.lastCalcPos=null;drawBag();toast(n+" added: set its distance");return}
   if(e.target.id==="exp"){const blob=new Blob([JSON.stringify(S)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="caddie-backup-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();toast("Backup saved to Downloads")}
 });
 
