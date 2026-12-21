@@ -424,15 +424,17 @@ function draw(){
   let s=base(h)+marks(h,!!pg,k);
   for(const sh of hd.shots){if(!sh.to)continue;const a=h.loc(sh.from),b=h.loc(sh.to);s+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#fff" stroke-opacity=".8" stroke-width="${1.6*k}" stroke-dasharray="${4*k} ${3*k}"/><circle cx="${a[0]}" cy="${-a[1]}" r="${2.4*k}" fill="#fff"/>`}
   if(pg)s+=puttSvg(h,pg,k);
+  st.aimPt=null;
   if(!pg&&o&&lie(h,pos.p)!=="green"){
     const p=pos.p,d=dirv(o.th),r=rightv(o.th),aim=[p[0]+d[0]*o.carry,p[1]+d[1]*o.carry],c=[aim[0]+r[0]*o.pt.bias,aim[1]+r[1]*o.pt.bias];
     const rot=o.th/RAD;
     s+=`<g transform="translate(${c[0]},${-c[1]}) rotate(${rot})"><ellipse rx="${o.pt.sL*2.146}" ry="${o.pt.sD*2.146}" fill="#f4d35e26" stroke="#f4d35e" stroke-width="${1.6*k}"/><ellipse rx="${o.pt.sL*1.177}" ry="${o.pt.sD*1.177}" fill="none" stroke="#f4d35e" stroke-width="${k}" stroke-dasharray="${3*k} ${2*k}"/></g>`;
     s+=`<line x1="${aim[0]}" y1="${-aim[1]}" x2="${h.pin[0]}" y2="${-h.pin[1]}" stroke="#fff" stroke-opacity=".5" stroke-width="${1.2*k}" stroke-dasharray="${4*k} ${3*k}"/>`;
     const lab=(x,y,t)=>`<text x="${x}" y="${y}" font-size="${16*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${t}</text>`;
-    s+=lab(aim[0]+9*k,-aim[1]+5*k,fmtD(o.carry));
+    st.aimPt=aim;const AL=st.measure&&st.measure[0]>aim[0],ax=AL?-9*k:9*k,aa=AL?' text-anchor="end"':"";
+    s+=lab(aim[0]+ax,-aim[1]+5*k,fmtD(o.carry)).replace("<text ","<text"+aa+" ");
     // what's left to the pin, right under the aim number so it stays on screen on long holes
-    const rest=dist(aim,h.pin);if(rest>8)s+=`<text x="${aim[0]+9*k}" y="${-aim[1]+21*k}" font-size="${12*k}" font-weight="700" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${fmtD(rest)} to pin</text>`;
+    const rest=dist(aim,h.pin);if(rest>8)s+=`<text${aa} x="${aim[0]+ax}" y="${-aim[1]+21*k}" font-size="${12*k}" font-weight="700" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${fmtD(rest)} to pin</text>`;
     s+=`<line x1="${p[0]}" y1="${-p[1]}" x2="${aim[0]}" y2="${-aim[1]}" stroke="#fff" stroke-width="${1.6*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${5*k}" fill="none" stroke="#fff" stroke-width="${1.8*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${1.5*k}" fill="#fff"/>`;
   }
   if(st.gps){const g=h.loc(st.gps);if(onHole(h,g)){s+=`<circle cx="${g[0]}" cy="${-g[1]}" r="${Math.min(st.acc||5,30)}" fill="#4aa3ff22" stroke="#4aa3ff66"/><circle cx="${g[0]}" cy="${-g[1]}" r="${5*k}" fill="#4aa3ff" stroke="#fff" stroke-width="${1.6*k}"/>`}}
@@ -442,12 +444,14 @@ function draw(){
 // your own target: tap to drop it, drag it to move it, tap it again to clear it
 function measureSvg(){
   if(!st.measure)return"";const h=hole(),p=position().p,m=st.measure,k=st.k||1;
-  const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}" font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
+  // the suggested aim has its numbers on the right; put yours on the left when your target sits left of it, so they never overlap
+  const L=!!(st.aimPt&&m[0]<=st.aimPt[0]),ox=L?-14*k:14*k,anc=L?' text-anchor="end"':"";
+  const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}"${anc} font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
   let g=`<polyline points="${pp([p,m,h.pin])}" fill="none" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${11*k}" fill="#7ee08a33" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${2.5*k}" fill="#7ee08a"/>`;
   const q=playsLike(h,p,Math.atan2(m[0]-p[0],m[1]-p[1]),dist(p,m));
-  g+=t(m[0]+14*k,-m[1]+6*k,fmtD(dist(p,m))+(Math.abs(q.pl-dist(p,m))>=1?`<tspan font-size="${13*k}" fill="#f4d35e"> plays ${fmtD(q.pl)}</tspan>`:""),22);
-  if(dist(m,h.pin)>8)g+=t(m[0]+14*k,-m[1]+23*k,`${fmtD(dist(m,h.pin))} to pin`,13);
-  if(st.mE&&!st.drag)g+=t(m[0]+14*k,-m[1]+39*k,`${esc(st.mE.club)} · exp ${st.mE.e}`,12);
+  g+=t(m[0]+ox,-m[1]+6*k,fmtD(dist(p,m))+(Math.abs(q.pl-dist(p,m))>=1?`<tspan font-size="${13*k}" fill="#f4d35e"> plays ${fmtD(q.pl)}</tspan>`:""),22);
+  if(dist(m,h.pin)>8)g+=t(m[0]+ox,-m[1]+23*k,`${fmtD(dist(m,h.pin))} to pin`,13);
+  if(st.mE&&!st.drag)g+=t(m[0]+ox,-m[1]+39*k,`${esc(st.mE.club)} · exp ${st.mE.e}`,12);
   return g;
 }
 function drawMeasure(){const l=document.getElementById("LM");if(l)l.innerHTML=measureSvg()}
@@ -691,8 +695,8 @@ const up=e=>{
   if(d.putt){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<12)pgTap(hole(),svgPt(e));return}
   if(d.place){const h=hole(),p=svgPt(e);st.placing=false;const hd=H(h.ref),ll=h.toLL(p);const ps=closeOpen(hd,ll,h);if(ps)toast(savedMsg(h,ps));hd.ball=ll;st.measure=null;save();refresh(true);return}
   st.drag=false;
-  if(d.grabbed&&!d.moved){st.measure=null;st.mE=null;drawMeasure();return}
-  measureE();drawMeasure();
+  if(d.grabbed&&!d.moved){st.measure=null;st.mE=null;draw();return}
+  measureE();draw();
 };
 svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
 $("prev").addEventListener("click",()=>{S.hole=S.hole>1?S.hole-1:18;st.measure=null;st.userSel=false;save();refresh(true)});
