@@ -431,10 +431,18 @@ function draw(){
     s+=`<g transform="translate(${c[0]},${-c[1]}) rotate(${rot})"><ellipse rx="${o.pt.sL*2.146}" ry="${o.pt.sD*2.146}" fill="#f4d35e26" stroke="#f4d35e" stroke-width="${1.6*k}"/><ellipse rx="${o.pt.sL*1.177}" ry="${o.pt.sD*1.177}" fill="none" stroke="#f4d35e" stroke-width="${k}" stroke-dasharray="${3*k} ${2*k}"/></g>`;
     s+=`<line x1="${aim[0]}" y1="${-aim[1]}" x2="${h.pin[0]}" y2="${-h.pin[1]}" stroke="#fff" stroke-opacity=".5" stroke-width="${1.2*k}" stroke-dasharray="${4*k} ${3*k}"/>`;
     const lab=(x,y,t)=>`<text x="${x}" y="${y}" font-size="${16*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${t}</text>`;
-    st.aimPt=aim;const AL=st.measure&&st.measure[0]>aim[0],ax=AL?-9*k:9*k,aa=AL?' text-anchor="end"':"";
-    s+=lab(aim[0]+ax,-aim[1]+5*k,fmtD(o.carry)).replace("<text ","<text"+aa+" ");
+    st.aimPt=aim;
+    // your target's numbers always sit to its right (easy to see past a left thumb); the suggestion's numbers take
+    // the first free spot around its aim point: right, left, below the pattern, above it
+    const X=aim[0],Y=-aim[1],E=Math.max(o.pt.sL,o.pt.sD)*2.146,W=95*k;
+    const spots=[{x:X+9*k,y:Y+5*k,a:"start",r:[X+9*k,Y-14*k,X+9*k+W,Y+25*k]},{x:X-9*k,y:Y+5*k,a:"end",r:[X-9*k-W,Y-14*k,X-9*k,Y+25*k]},
+      {x:X,y:Y+E+18*k,a:"middle",r:[X-W/2,Y+E,X+W/2,Y+E+38*k]},{x:X,y:Y-E-22*k,a:"middle",r:[X-W/2,Y-E-38*k,X+W/2,Y-E]}];
+    let sp=spots[0];
+    if(st.measure){const M=st.measure,T=[M[0]+10*k,-M[1]-20*k,M[0]+14*k+140*k,-M[1]+46*k],hit=r=>!(r[2]<T[0]||r[0]>T[2]||r[3]<T[1]||r[1]>T[3]);sp=spots.find(z=>!hit(z.r))||spots[1]}
+    const aa=` text-anchor="${sp.a}"`;
+    s+=lab(sp.x,sp.y,fmtD(o.carry)).replace("<text ","<text"+aa+" ");
     // what's left to the pin, right under the aim number so it stays on screen on long holes
-    const rest=dist(aim,h.pin);if(rest>8)s+=`<text${aa} x="${aim[0]+ax}" y="${-aim[1]+21*k}" font-size="${12*k}" font-weight="700" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${fmtD(rest)} to pin</text>`;
+    const rest=dist(aim,h.pin);if(rest>8)s+=`<text${aa} x="${sp.x}" y="${sp.y+16*k}" font-size="${12*k}" font-weight="700" fill="#fff" paint-order="stroke" stroke="#000b" stroke-width="${4*k}" stroke-linejoin="round">${fmtD(rest)} to pin</text>`;
     s+=`<line x1="${p[0]}" y1="${-p[1]}" x2="${aim[0]}" y2="${-aim[1]}" stroke="#fff" stroke-width="${1.6*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${5*k}" fill="none" stroke="#fff" stroke-width="${1.8*k}"/><circle cx="${aim[0]}" cy="${-aim[1]}" r="${1.5*k}" fill="#fff"/>`;
   }
   if(st.gps){const g=h.loc(st.gps);if(onHole(h,g)){s+=`<circle cx="${g[0]}" cy="${-g[1]}" r="${Math.min(st.acc||5,30)}" fill="#4aa3ff22" stroke="#4aa3ff66"/><circle cx="${g[0]}" cy="${-g[1]}" r="${5*k}" fill="#4aa3ff" stroke="#fff" stroke-width="${1.6*k}"/>`}}
@@ -444,8 +452,7 @@ function draw(){
 // your own target: tap to drop it, drag it to move it, tap it again to clear it
 function measureSvg(){
   if(!st.measure)return"";const h=hole(),p=position().p,m=st.measure,k=st.k||1;
-  // the suggested aim has its numbers on the right; put yours on the left when your target sits left of it, so they never overlap
-  const L=!!(st.aimPt&&m[0]<=st.aimPt[0]),ox=L?-14*k:14*k,anc=L?' text-anchor="end"':"";
+  const ox=14*k,anc="";
   const t=(x,y,txt,sz)=>`<text x="${x}" y="${y}"${anc} font-size="${sz*k}" font-weight="800" fill="#fff" paint-order="stroke" stroke="#000c" stroke-width="${4*k}" stroke-linejoin="round">${txt}</text>`;
   let g=`<polyline points="${pp([p,m,h.pin])}" fill="none" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${11*k}" fill="#7ee08a33" stroke="#7ee08a" stroke-width="${2*k}"/><circle cx="${m[0]}" cy="${-m[1]}" r="${2.5*k}" fill="#7ee08a"/>`;
   const q=playsLike(h,p,Math.atan2(m[0]-p[0],m[1]-p[1]),dist(p,m));
