@@ -56,7 +56,7 @@ body.onhole nav.tabs{display:none}
 .card .prow{display:none}
 body.putting .card .prow{display:flex}
 body.putting .card .main,body.putting .card .more,body.putting .card .chips{display:none!important}
-body.putting #zoom{display:none}
+
 .card .row+.row{margin-top:0}
 .row .dots{flex:0 0 52px;font-size:20px}
 .rec{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;background:none;border:0;padding:0 4px 6px;text-align:left}
@@ -220,7 +220,7 @@ const HOLES=COURSE.holes.map(h=>{
   // the map's line starts at the back tee: walk up it until what is left matches the yellow length
   const yl=YELLOW[h.ref-1]||Math.round(len);let tee=[0,0],skip=len-yl;
   for(let i=1;i<line.length&&skip>2;i++){const a=line[i-1],b=line[i],d=dist(a,b);if(skip<=d){const t=skip/d;tee=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];break}skip-=d}
-  return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len,yl,tee,bear:ang};
+  return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len,yl,tee,bear:ang,ca,sa};
 });
 const hole=()=>HOLES.find(h=>h.ref===S.hole)||HOLES[0];
 
@@ -394,8 +394,10 @@ function view(h,pos,o){
   const pg=putting(h);
   if(pg){
     // putting: the green fills the screen, with your ball and the hole in view
-    const pts=[...(h.green?h.green.P:[]),h.pin,...pgPts(h,pg)];if(pos.src==="gps")pts.push(pos.p);
-    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);y0=Math.min(...ys)-4;y1=Math.max(...ys)+4;xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(...xs)-Math.min(...xs)+8;
+    // once the ball and the hole are marked, close in on just that putt: ball, hole and the curve between them
+    const P=pgPts(h,pg),focus=pg.pin&&P.length&&!st.wholeGreen;
+    const pts=focus?[P[P.length-1],pgPin(h,pg),...(st.read?st.read.path:[])]:[...(h.green?h.green.P:[]),h.pin,...P];if(!focus&&pos.src==="gps")pts.push(pos.p);
+    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]),m=4;y0=Math.min(...ys)-m;y1=Math.max(...ys)+m;xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(Math.max(...xs)-Math.min(...xs)+2*m,focus?7:0);if(focus&&y1-y0<7){const c=(y0+y1)/2;y0=c-3.5;y1=c+3.5}
   }else if(st.zoom==="hole"){
     const ys=[...h.line.map(p=>p[1]),h.pin[1]];y0=Math.min(...ys)-20;y1=Math.max(...ys)+25;
     const xs=h.line.map(p=>p[0]);xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(...xs)-Math.min(...xs)+70;
@@ -497,10 +499,12 @@ function refresh(force){
     const sub=st.read?`<b style="color:var(--acc)">${readText(st.read)}</b>`:step==="putt"?`${sofar+pg.marks.length} strokes so far`:"Wrong spot? Undo removes the last mark";
     $("rec").innerHTML=`<div><h2>Putting${pg.marks.length?` · putt ${pg.marks.length+1}`:""}</h2><div style="font-size:12px;color:var(--mut)">${sub}</div></div><div class="e">${step==="putt"?"To hole":"Strokes"}<b>${step==="putt"?fmtP(dist(last,pgPin(h,pg))):sofar}</b></div>`;
     $("dist").innerHTML=step==="putt"?`<div class="m">Putt<strong>${fmtP(dist(last,pgPin(h,pg)))}</strong></div>`:$("dist").innerHTML;
+    $("zoom").textContent=st.wholeGreen?"Close up":"Whole green";$("zoom").style.display=pg.pin&&P.length?"":"none";
     $("stimp").textContent=`Stimp ${S.stimp||10}`;$("stimp").style.display=GZ[h.ref]?"":"none";
     $("holed").disabled=step!=="putt";$("holed").style.opacity=step==="putt"?1:.45;
     draw();return;
   }
+  st.wholeGreen=false;$("zoom").style.display="";$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";
   if(curLie==="green"||!st.opts.length){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
@@ -522,14 +526,22 @@ const savedMsg=(h,s)=>`Saved: ${s.partial?"wedge":s.club}, ${shotLen(h,s)} ${ul(
 // ---------------- putting ----------------
 // green surfaces: IGN's 50 cm terrain model (PNOA LiDAR 2024), cropped around each green
 const GZ={};
-if(GREENS)for(const k in GREENS){const g=GREENS[k];g.h=new Uint16Array(Uint8Array.from(atob(g.d),c=>c.charCodeAt(0)).buffer);GZ[k]=g}
+if(GREENS)for(const k in GREENS){const g=GREENS[k];g.h=new Uint16Array(Uint8Array.from(atob(g.d),c=>c.charCodeAt(0)).buffer);
+  // slope at every cell (east and north rise per metre, central differences over 1 m); interpolating these keeps the slope smooth from cell to cell
+  const nx=g.nx,ny=g.ny,cm=.5,v=(i,j)=>g.h[Math.min(ny-1,Math.max(0,j))*nx+Math.min(nx-1,Math.max(0,i))]/1000;g.ge=new Float32Array(nx*ny);g.gn=new Float32Array(nx*ny);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){g.ge[j*nx+i]=(v(i+1,j)-v(i-1,j))/(2*cm);g.gn[j*nx+i]=(v(i,j-1)-v(i,j+1))/(2*cm)}
+  GZ[k]=g}
 function gAt(g,ll){
   let fx=(ll[1]-g.w)/g.dlon-.5,fy=(g.n-ll[0])/g.dlat-.5;if(fx<0||fy<0||fx>g.nx-1.001||fy>g.ny-1.001)return null;
   const x=Math.floor(fx),y=Math.floor(fy),a=fx-x,b=fy-y,v=(i,j)=>g.h[j*g.nx+i];
   return g.base+((v(x,y)*(1-a)+v(x+1,y)*a)*(1-b)+(v(x,y+1)*(1-a)+v(x+1,y+1)*a)*b)/1000;
 }
 // slope (rise per metre) at local point p, in the hole's frame
-function gGrad(h,g,p){const e=.5,f=q=>gAt(g,h.toLL(q));const a=f([p[0]+e,p[1]]),b=f([p[0]-e,p[1]]),c=f([p[0],p[1]+e]),d=f([p[0],p[1]-e]);if(a==null||b==null||c==null||d==null)return null;return[(a-b)/(2*e),(c-d)/(2*e)]}
+function gGrad(h,g,p){
+  const ll=h.toLL(p);let fx=(ll[1]-g.w)/g.dlon-.5,fy=(g.n-ll[0])/g.dlat-.5;if(fx<0||fy<0||fx>g.nx-1.001||fy>g.ny-1.001)return null;
+  const x=Math.floor(fx),y=Math.floor(fy),a=fx-x,b=fy-y,nx=g.nx,bl=A=>(A[y*nx+x]*(1-a)+A[y*nx+x+1]*a)*(1-b)+(A[(y+1)*nx+x]*(1-a)+A[(y+1)*nx+x+1]*a)*b;
+  const ge=bl(g.ge),gn=bl(g.gn);return[ge*h.ca-gn*h.sa,ge*h.sa+gn*h.ca];
+}
 // roll a ball: friction from the stimp (a 1.83 m/s ball rolls S feet on the flat), gravity along the slope (5/7 g for a rolling ball)
 function roll(h,g,p0,th,v0,decel,hole){
   let p=[...p0],v=[Math.sin(th)*v0,Math.cos(th)*v0];const dt=.01,path=[[...p]];let best=1e9,bestV=0,bi=0;
@@ -603,7 +615,7 @@ function puttSvg(h,pg,k){
   // with no read for this green, a straight line and the distance; with a read, only the curve
   if(P.length&&pg.pin&&!st.read){const a=P[P.length-1];g+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${pin[0]}" y2="${-pin[1]}" stroke="#7ee08a" stroke-width="${1.8*k}"/>`;g+=t((a[0]+pin[0])/2+8*k,-(a[1]+pin[1])/2+5*k,fmtP(dist(a,pin)),20)}
   const rd=st.read;
-  if(rd&&rd.path){g+=`<polyline points="${pp(rd.path)}" fill="none" stroke="#f4d35e" stroke-width="${2.2*k}" stroke-linecap="round"/>`;
+  if(rd&&rd.path){const sp=rd.path.map((q,i,a)=>{const w=a.slice(Math.max(0,i-6),i+7);return[w.reduce((s,x)=>s+x[0],0)/w.length,w.reduce((s,x)=>s+x[1],0)/w.length]});sp[0]=rd.path[0];g+=`<polyline points="${sp.map(q=>q[0].toFixed(3)+","+(-q[1]).toFixed(3)).join(" ")}" fill="none" stroke="#f4d35e" stroke-width="${2.2*k}" stroke-linecap="round"/>`;
     g+=`<circle cx="${rd.aim[0]}" cy="${-rd.aim[1]}" r="${4*k}" fill="none" stroke="#f4d35e" stroke-width="${2*k}"/>`}
   P.forEach((q,i)=>g+=`<circle cx="${q[0]}" cy="${-q[1]}" r="${4.5*k}" fill="#fff" stroke="#111" stroke-width="${1.4*k}"/>`);
   return g;
@@ -657,7 +669,7 @@ $("where").addEventListener("click",()=>{st.placing=!st.placing;refresh(false)})
 $("rec").addEventListener("click",()=>{const c=$("card");c.classList.toggle("open");$("rec").setAttribute("aria-expanded",c.classList.contains("open"));refresh(false)});
 $("dots").addEventListener("click",()=>{const c=$("card");c.classList.toggle("more");$("dots").setAttribute("aria-expanded",c.classList.contains("more"))});
 $("menu").addEventListener("click",()=>show("card"));
-$("zoom").addEventListener("click",()=>{st.zoom=st.zoom==="hole"?"shot":"hole";$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";draw()});
+$("zoom").addEventListener("click",()=>{if(putting(hole())){st.wholeGreen=!st.wholeGreen;refresh(false);return}st.zoom=st.zoom==="hole"?"shot":"hole";$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";draw()});
 const svgPt=e=>{const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());return[q.x,-q.y]};
 let down=null;
 svg.addEventListener("pointerdown",e=>{
