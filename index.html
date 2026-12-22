@@ -750,24 +750,42 @@ function puttStats(){
   <div class="stats"><div>Putts per green<b>${(putts/greens).toFixed(2)}</b></div><div>First putt<b>${fm(first/greens)}</b></div><div>1-putts / 3-putts<b>${one} / ${three}</b></div></div>
   <table><thead><tr><th class="l">Putt length</th><th>Putts</th><th>Holed</th></tr></thead><tbody>${B.filter(x=>x.n).map(x=>`<tr><td class="l">${lab(x.b[2])}</td><td>${x.n}</td><td>${pc(x.in,x.n)}</td></tr>`).join("")}</tbody></table>`;
 }
+// ---------------- rounds ----------------
+const hasData=r=>Object.values(r.holes).some(h=>h.shots.length||h.putts!=null||h.pen||h.pg);
+function summary(r){let tp=0,ts=0,n=0;for(const h of HOLES){const hd=r.holes[h.ref];if(hd&&hd.putts!=null){tp+=h.par;ts+=hd.shots.length+hd.pen+hd.putts;n++}}const rel=ts-tp;return{n,ts,txt:n?`${ts} (${rel>0?"+":""}${rel===0?"E":rel}) over ${n} hole${n>1?"s":""}`:"no holes finished"}}
 function drawCard(){
-  const r=round();let tp=0,ts=0,tpu=0,played=0;
+  const cur=round(),r=st.viewR&&S.rounds.find(x=>x.id===st.viewR)||cur,past=r!==cur;let tp=0,ts=0,tpu=0,played=0;
   const rows=HOLES.map(h=>{const hd=r.holes[h.ref];const done=hd&&hd.putts!=null;const sc=done?hd.shots.length+hd.pen+hd.putts:null;
     if(done){tp+=h.par;ts+=sc;tpu+=hd.putts;played++}
     const cls=sc==null?"":sc<h.par?"under":sc>h.par?"over":"";
-    return`<tr class="${h.ref===S.hole?"cur":""}" data-h="${h.ref}"><td>${h.ref}</td><td>${h.par}</td><td>${h.si}</td><td>${fmtD(h.yl)}</td><td class="${cls}">${sc??(hd&&hd.shots.length?"…":"")}</td><td>${done?hd.putts:""}</td></tr>`}).join("");
-  const rel=ts-tp;
-  $("cardpane").innerHTML=`<h3>${esc(COURSE.name)}</h3><p>${esc(r.date)} · ${played} of 18 holes · ${played?`${ts} (${rel>0?"+":""}${rel===0?"E":rel})`:"no score yet"}</p>
+    return`<tr class="${!past&&h.ref===S.hole?"cur":""}" ${past?"":`data-h="${h.ref}"`}><td>${h.ref}</td><td>${h.par}</td><td>${h.si}</td><td>${fmtD(h.yl)}</td><td class="${cls}">${sc??(hd&&hd.shots.length?"…":"")}</td><td>${done?hd.putts:""}</td></tr>`}).join("");
+  const rel=ts-tp,others=S.rounds.filter(x=>x!==cur&&hasData(x)).sort((a,b)=>b.id-a.id);
+  const when=x=>new Date(x.id).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})+" "+new Date(x.id).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  $("cardpane").innerHTML=`<h3>${past?"Past round":"This round"}</h3><p>${esc(COURSE.name)} · started ${when(r)}${r.done?" · finished":""} · ${played} of 18 holes · ${played?`${ts} (${rel>0?"+":""}${rel===0?"E":rel})`:"no score yet"}</p>
+  ${past?`<div class="row" style="margin-bottom:10px"><button class="big alt" id="backcur">Back to this round</button></div>`:""}
   <table><thead><tr><th>Hole</th><th>Par</th><th>SI</th><th>Yellow ${ul()}</th><th>Score</th><th>Putts</th></tr></thead><tbody>${rows}
   <tr class="tot"><td class="l" colspan="3">Total</td><td>${fmtD(HOLES.reduce((s,h)=>s+h.yl,0))}</td><td>${played?ts:""}</td><td>${played?tpu:""}</td></tr></tbody></table>
-  <div class="row" style="margin-top:14px"><button class="big alt" id="newround">Start a new round</button></div>
+  ${past?"":`<div class="row" style="margin-top:14px"><button class="big go" id="finish">Finish round</button><button class="big alt" id="delcur">Delete this round</button></div>
+  <p class="note">Finish round saves this card to your rounds and starts a blank one from hole 1. Delete this round throws it away, and its shots and putts come out of your patterns and putting stats.</p>`}
+  <h3 style="margin-top:18px">Your rounds</h3>
+  ${others.length?`<table><tbody>${others.map(x=>`<tr><td class="l">${when(x)}<br><small style="color:var(--mut)">${summary(x).txt}</small></td><td><button class="small" data-view="${x.id}" style="min-width:64px">View</button></td><td><button class="del" data-delr="${x.id}" aria-label="Delete round">✕</button></td></tr>`).join("")}</tbody></table>`:`<p>No saved rounds yet.</p>`}
   ${puttStats()}
-  <p class="note">Tap a hole to go to it. Lengths are from the yellow tees, as on the club scorecard.</p>`;
+  <div class="row" style="margin-top:16px"><button class="small" id="wipe">Clear all rounds and stats</button></div>
+  <p class="note">Clearing keeps your bag and club distances. Tap a hole on this round's card to go to it. Lengths are from the yellow tees, as on the club scorecard.</p>`;
 }
+function newRound(){S.cur=null;S.hole=1;S.pins={};applyPins();st.viewR=null;st.lastCalcPos=null;round();save()}
+const sure=(b,txt)=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent=txt;return false};
 $("cardpane").addEventListener("click",e=>{
-  const tr=e.target.closest("tr[data-h]");if(tr){S.hole=+tr.dataset.h;save();show("hole");return}
-  if(e.target.id==="newround"){if(e.target.dataset.sure){S.cur=null;S.hole=1;round();save();toast("New round started");show("hole")}else{e.target.dataset.sure=1;e.target.textContent="Tap again to start a new round"}}
+  const t=e.target.closest("button,tr[data-h]");if(!t)return;
+  if(t.matches("tr[data-h]")){S.hole=+t.dataset.h;save();show("hole");return}
+  if(t.id==="finish"){const cur=round();if(!hasData(cur)){toast("Nothing to save yet");return}if(!sure(t,"Tap again to finish"))return;cur.done=true;cur.ended=Date.now();const sm=summary(cur);newRound();toast(`Round saved: ${sm.txt}`);drawCard();return}
+  if(t.id==="delcur"){if(!sure(t,"Tap again to delete"))return;S.rounds=S.rounds.filter(x=>x.id!==S.cur);newRound();toast("Round deleted");drawCard();return}
+  if(t.id==="backcur"){st.viewR=null;drawCard();return}
+  if(t.dataset.view){st.viewR=+t.dataset.view;drawCard();$("cardpane").scrollTop=0;return}
+  if(t.dataset.delr){if(!sure(t,"Sure?")){t.style.width="64px";return}S.rounds=S.rounds.filter(x=>x.id!==+t.dataset.delr);if(st.viewR===+t.dataset.delr)st.viewR=null;save();st.lastCalcPos=null;toast("Round deleted");drawCard();return}
+  if(t.id==="wipe"){if(!sure(t,"Tap again: delete every round and stat"))return;S.rounds=[];newRound();toast("All rounds cleared. Your bag is kept");drawCard();return}
 });
+
 
 // ---------------- pattern ----------------
 let patSel=null;
