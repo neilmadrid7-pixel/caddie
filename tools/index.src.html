@@ -409,6 +409,9 @@ function view(h,pos,o){
     const P=pgPts(h,pg),focus=pg.pin&&P.length&&!st.wholeGreen;
     const pts=focus?[P[P.length-1],pgPin(h,pg),...(st.read?st.read.path:[])]:[...(h.green?h.green.P:[]),h.pin,...P];if(!focus&&pos.src==="gps")pts.push(pos.p);
     const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]),m=4;y0=Math.min(...ys)-m;y1=Math.max(...ys)+m;xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(Math.max(...xs)-Math.min(...xs)+2*m,focus?7:0);if(focus&&y1-y0<7){const c=(y0+y1)/2;y0=c-3.5;y1=c+3.5}
+  }else if(st.flagMode&&h.green){
+    // moving the flag: the green fills the screen so you can tap the exact spot
+    const xs=h.green.P.map(q=>q[0]),ys=h.green.P.map(q=>q[1]);y0=Math.min(...ys)-5;y1=Math.max(...ys)+5;xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(...xs)-Math.min(...xs)+10;
   }else if(st.zoom==="hole"){
     const ys=[...h.line.map(p=>p[1]),h.pin[1]];y0=Math.min(...ys)-20;y1=Math.max(...ys)+25;
     const xs=h.line.map(p=>p[0]);xc=(Math.min(...xs)+Math.max(...xs))/2;minW=Math.max(...xs)-Math.min(...xs)+70;
@@ -432,11 +435,13 @@ function draw(){
   const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0];
   const pg=putting(h);
   const mpp=view(h,pos,!pg&&lie(h,pos.p)!=="green"?o:null),k=mpp*1.4;
-  let s=base(h)+marks(h,!!pg,k);
+  let s=base(h)+marks(h,!!pg||!!st.flagMode,k);
+  if(st.flagMode&&GZ[h.ref]&&h.green)s+=contours(h,GZ[h.ref],k);
+  if(st.flagMode)s+=`<circle cx="${h.pin[0]}" cy="${-h.pin[1]}" r="${4*k}" fill="#111" stroke="#fff" stroke-width="${2*k}"/>`;
   for(const sh of hd.shots){if(!sh.to)continue;const a=h.loc(sh.from),b=h.loc(sh.to);s+=`<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#fff" stroke-opacity=".8" stroke-width="${1.6*k}" stroke-dasharray="${4*k} ${3*k}"/><circle cx="${a[0]}" cy="${-a[1]}" r="${2.4*k}" fill="#fff"/>`}
   if(pg)s+=puttSvg(h,pg,k);
   st.aimPt=null;
-  if(!pg&&o&&lie(h,pos.p)!=="green"){
+  if(!pg&&!st.flagMode&&o&&lie(h,pos.p)!=="green"){
     const p=pos.p,d=dirv(o.th),r=rightv(o.th),aim=[p[0]+d[0]*o.carry,p[1]+d[1]*o.carry],c=[aim[0]+r[0]*o.pt.bias,aim[1]+r[1]*o.pt.bias];
     const rot=o.th/RAD;
     s+=`<g transform="translate(${c[0]},${-c[1]}) rotate(${rot})"><ellipse rx="${o.pt.sL*2.146}" ry="${o.pt.sD*2.146}" fill="#f4d35e26" stroke="#f4d35e" stroke-width="${1.6*k}"/><ellipse rx="${o.pt.sL*1.177}" ry="${o.pt.sD*1.177}" fill="none" stroke="#f4d35e" stroke-width="${k}" stroke-dasharray="${3*k} ${2*k}"/></g>`;
