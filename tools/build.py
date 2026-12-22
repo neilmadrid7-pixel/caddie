@@ -2,7 +2,7 @@ import json,os
 from PIL import Image,ImageDraw
 os.makedirs("dist",exist_ok=True)
 course=open("/home/user/osm/santander_course.json").read()
-s=open("src/index.html").read().replace("/*COURSE*/null",course).replace("/*IMGS*/null",open("/home/user/img/imgs.json").read()).replace("/*DEM*/null",open("/home/user/osm/dem.json").read()).replace("/*GREENS*/null",open("/home/user/osm/greens.json").read() if __import__("os").path.exists("/home/user/osm/greens.json") else "null")
+s=open("src/index.html").read().replace("/*COURSE*/null",course).replace("/*IMGS*/null",open("/home/user/img/imgs.json").read()).replace("/*DEM*/null",open("/home/user/osm/dem.json").read()).replace("/*PINSHEETS*/{}",open("/home/user/osm/pinsheets.json").read() if __import__("os").path.exists("/home/user/osm/pinsheets.json") else "{}").replace("/*GREENS*/null",open("/home/user/osm/greens.json").read() if __import__("os").path.exists("/home/user/osm/greens.json") else "null")
 open("dist/index.html","w").write(s)
 for n in (192,512):
     im=Image.new("RGB",(n,n),"#0f1712");d=ImageDraw.Draw(im);u=n/16

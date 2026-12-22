@@ -133,7 +133,7 @@ input[type=checkbox]{width:24px;height:24px}
   <div class="card" id="card">
    <button class="rec" id="rec" aria-expanded="false"></button>
    <div class="chips" id="clubs"></div>
-   <div class="row more"><button class="small" id="pen">Penalty +1</button><button class="small" id="undo">Undo</button><button class="small" id="where">Place ball</button></div>
+   <div class="row more"><button class="small" id="pen">Penalty +1</button><button class="small" id="undo">Undo</button><button class="small" id="where">Place ball</button><button class="small" id="flagbtn">Move flag</button></div>
    <div class="row prow"><button class="big go" id="holed">Holed</button><button class="small" id="pundo">Undo</button><button class="small" id="stimp">Stimp 10</button><button class="small" id="pcount">Count</button><button class="small" id="pexit">Back</button></div>
    <div class="row main"><button class="big go" id="hit">Hit</button><button class="big alt" id="green">On green</button><button class="big alt dots" id="dots" aria-label="More options" aria-expanded="false">⋯</button></div>
   </div>
@@ -171,6 +171,8 @@ const COURSE=/*COURSE*/null;
 const IMGS=/*IMGS*/null;
 const DEM=/*DEM*/null;
 const GREENS=/*GREENS*/null;
+// pin sheets: {"YYYY-MM-DD": {hole: [lat, lon]}}, added from a photo of the day's sheet
+const PINSHEETS=/*PINSHEETS*/{};
 {
 // ---------------- storage ----------------
 const KEY="caddie.v1";
@@ -223,6 +225,15 @@ const HOLES=COURSE.holes.map(h=>{
   return{...h,loc,toLL,line,pin,feats,green,course,cb:bbox(course),len,yl,tee,bear:ang,ca,sa};
 });
 const hole=()=>HOLES.find(h=>h.ref===S.hole)||HOLES[0];
+// ---------------- today's pins ----------------
+// a flag you moved today, else the day's pin sheet, else the map's usual spot; nothing carries over to another day
+const today=()=>new Date().toLocaleDateString("sv");
+HOLES.forEach(h=>h.pin0=h.pin);
+function todayPin(h){const d=today(),mine=S.pins&&S.pins[d]&&S.pins[d][h.ref],sheet=PINSHEETS[d]&&PINSHEETS[d][h.ref];return mine?{ll:mine,src:"moved"}:sheet?{ll:sheet,src:"sheet"}:null}
+function applyPins(){HOLES.forEach(h=>{const t=todayPin(h);h.pin=t?h.loc(t.ll):h.pin0;h.pinSrc=t?t.src:null})}
+function setTodayPin(h,ll){const d=today();S.pins=S.pins||{};for(const k in S.pins)if(k!==d)delete S.pins[k];(S.pins[d]=S.pins[d]||{})[h.ref]=ll;save();applyPins();st.lastCalcPos=null}
+function clearTodayPin(h){const d=today();if(S.pins&&S.pins[d])delete S.pins[d][h.ref];save();applyPins();st.lastCalcPos=null}
+applyPins();
 
 // ---------------- lies and expected strokes ----------------
 function lie(h,p){
@@ -486,10 +497,10 @@ function refresh(force){
   $("hsub").textContent=`Par ${h.par} · SI ${h.si} · ${fmtD(h.yl)} ${ul()} yellow${strokes?` · ${hd.putts!=null?"Score":"Shots"} ${strokes}`:""}`;
   // distances
   let fr=dist(pos.p,h.pin),bk=fr;if(h.green){const ds=h.green.P.map(q=>dist(pos.p,q));fr=Math.min(...ds);bk=Math.max(...ds)}
-  $("dist").innerHTML=`<div>Back<strong>${fmtD(bk)}</strong></div><div class="m">Pin<strong>${fmtD(dist(pos.p,h.pin))}</strong></div><div>Front<strong>${fmtD(fr)}</strong></div>${(()=>{const th=Math.atan2(h.pin[0]-pos.p[0],h.pin[1]-pos.p[1]),q=playsLike(h,pos.p,th,dist(pos.p,h.pin));return Math.abs(q.pl-dist(pos.p,h.pin))>=1?`<div class="pl">plays ${fmtD(q.pl)}</div>`:""})()}`;
+  $("dist").innerHTML=`<div>Back<strong>${fmtD(bk)}</strong></div><div class="m">${h.pinSrc?"Today's pin":"Pin"}<strong>${fmtD(dist(pos.p,h.pin))}</strong></div><div>Front<strong>${fmtD(fr)}</strong></div>${(()=>{const th=Math.atan2(h.pin[0]-pos.p[0],h.pin[1]-pos.p[1]),q=playsLike(h,pos.p,th,dist(pos.p,h.pin));return Math.abs(q.pl-dist(pos.p,h.pin))>=1?`<div class="pl">plays ${fmtD(q.pl)}</div>`:""})()}`;
   drawWind(h);
   const fl=$("flag");
-  const msg=st.placing?(hd.shots.some(x=>!x.to)?"Tap where your ball finished":"Tap where your ball is"):"";
+  const msg=st.flagMode?"Tap where the flag is today":st.placing?(hd.shots.some(x=>!x.to)?"Tap where your ball finished":"Tap where your ball is"):"";
   fl.textContent=msg;fl.classList.toggle("on",!!msg);
   const gs=pos.src==="gps"?(st.acc>15?`GPS ±${Math.round(st.acc)} m`:""):st.gps?"off this hole":st.gpsErr&&st.gpsErr.startsWith("No GPS here")?"no GPS":"finding GPS…";
   if(gs)$("hsub").innerHTML=esc($("hsub").textContent)+` · <i>${gs}</i>`;
@@ -526,6 +537,7 @@ function refresh(force){
   const o=st.opts.find(x=>x.pt.name===st.sel);
   $("hit").textContent=o?"Hit "+(o.pt.partial?"wedge":o.pt.name):"Hit";
   $("where").textContent=st.placing?"Cancel":"Place ball";
+  $("flagbtn").textContent=st.flagMode?"Cancel":h.pinSrc==="moved"?"Reset flag":"Move flag";
   draw();
 }
 const esc=t=>String(t).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -634,7 +646,7 @@ function puttSvg(h,pg,k){
 function pgTap(h,p){
   const hd=H(h.ref),pg=hd.pg,ll=h.toLL(p),step=pgStep(pg);
   if(step==="ball"){pg.ball=ll;const s=closeOpen(hd,ll,h);if(s){pg.closed=true;toast(savedMsg(h,s))}}
-  else if(step==="pin")pg.pin=ll;
+  else if(step==="pin"){pg.pin=ll;setTodayPin(h,ll)}
   else pg.marks.push(ll);
   save();refresh(false);
 }
@@ -658,7 +670,7 @@ $("hit").addEventListener("click",()=>{
   delete hd.ball;st.userSel=false;if(pos.src!=="gps")st.placing=true;save();wake();toast(prev?`${savedMsg(h,prev)} · now ${o.pt.partial?"wedge":o.pt.name}`:`Shot ${hd.shots.length}: ${o.pt.partial?"wedge":o.pt.name} from here`);refresh(true);
 });
 $("green").addEventListener("click",()=>{
-  const h=hole(),hd=H(h.ref);hd.pg={marks:[]};st.measure=null;$("card").classList.remove("open","more");save();wake();refresh(true);
+  const h=hole(),hd=H(h.ref),tp=todayPin(h);hd.pg={marks:[]};if(tp)hd.pg.pin=tp.ll;st.measure=null;$("card").classList.remove("open","more");save();wake();refresh(true);
 });
 $("puttbtns").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;const h=hole(),hd=H(h.ref),pos=position();
@@ -676,7 +688,10 @@ $("undo").addEventListener("click",()=>{
   else{toast("Nothing to undo");return}
   save();refresh(true);
 });
-$("where").addEventListener("click",()=>{st.placing=!st.placing;refresh(false)});
+$("where").addEventListener("click",()=>{st.placing=!st.placing;st.flagMode=false;refresh(false)});
+$("flagbtn").addEventListener("click",()=>{const h=hole();
+  if(!st.flagMode&&h.pinSrc==="moved"){clearTodayPin(h);toast(todayPin(h)?"Flag back to the pin sheet":"Flag back to the usual spot");refresh(true);return}
+  st.flagMode=!st.flagMode;st.placing=false;refresh(false)});
 $("rec").addEventListener("click",()=>{const c=$("card");c.classList.toggle("open");$("rec").setAttribute("aria-expanded",c.classList.contains("open"));refresh(false)});
 $("dots").addEventListener("click",()=>{const c=$("card");c.classList.toggle("more");$("dots").setAttribute("aria-expanded",c.classList.contains("more"))});
 $("menu").addEventListener("click",()=>show("card"));
@@ -685,6 +700,7 @@ const svgPt=e=>{const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;cons
 let down=null;
 svg.addEventListener("pointerdown",e=>{
   const p=svgPt(e),k=st.k||1;
+  if(st.flagMode){down={flag:true,x:e.clientX,y:e.clientY};return}
   if(st.placing){down={place:true};return}
   if(putting(hole())){down={putt:true,x:e.clientX,y:e.clientY};return}
   // grab the existing target if the finger lands near it, otherwise drop a new one there
@@ -699,6 +715,7 @@ svg.addEventListener("pointermove",e=>{
 });
 const up=e=>{
   if(!down)return;const d=down;down=null;
+  if(d.flag){st.flagMode=false;const h=hole();setTodayPin(h,h.toLL(svgPt(e)));toast(`Flag moved for today on hole ${h.ref}`);refresh(true);return}
   if(d.putt){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<12)pgTap(hole(),svgPt(e));return}
   if(d.place){const h=hole(),p=svgPt(e);st.placing=false;const hd=H(h.ref),ll=h.toLL(p);const ps=closeOpen(hd,ll,h);if(ps)toast(savedMsg(h,ps));hd.ball=ll;st.measure=null;save();refresh(true);return}
   st.drag=false;
