@@ -341,7 +341,9 @@ function options(h,pos){
   const sh=pts[pts.length-1];
   if(sh&&dp<sh.avg-8){const f=Math.max(dp,6)/sh.avg,th=Math.atan2(h.pin[0]-pos[0],h.pin[1]-pos[1]);list=[{name:"Wedge "+fmtD(playsLike(h,pos,th,dp).pl),avg:dp,bias:sh.bias*f,sL:Math.max(sh.sL*f,2),sD:Math.max(sh.sD*f,2),partial:true,club:sh.name}]}
   if(!list.length&&pts.length)list=[pts[0]];
-  return list.map(p=>bestFor(h,pos,p));
+  // every club in the bag stays on offer; the ones that suit this distance get the star and the default
+  const fit=list.map(p=>Object.assign(bestFor(h,pos,p),{fit:true})),rest=pts.filter(p=>!list.includes(p)).map(p=>bestFor(h,pos,p));
+  return[...fit,...rest].sort((a,b)=>(a.pt.partial?-1:b.pt.partial?1:0)||b.pt.avg-a.pt.avg);
 }
 
 // ---------------- position: GPS or placed ball ----------------
@@ -349,8 +351,8 @@ const st={zoom:"shot",gps:null,acc:null,fixes:[],placing:false,measure:null,opts
 function onHole(h,p){return p&&lineD(p,h.line)<130&&p[1]>-60&&p[1]<h.len+80}
 function position(){
   const h=hole(),hd=H(h.ref);
+  if(hd.ball)return{p:h.loc(hd.ball),src:"placed"}; // a ball placed by hand wins over GPS until the shot is hit
   if(st.gps){const p=h.loc(st.gps);if(onHole(h,p))return{p,src:"gps"}}
-  if(hd.ball)return{p:h.loc(hd.ball),src:"placed"};
   const open=hd.shots.filter(s=>!s.to).pop();
   if(open)return{p:h.loc(open.from),src:"placed"};
   const last=hd.shots[hd.shots.length-1];
@@ -513,7 +515,7 @@ function refresh(force){
   const curLie=pos.src==="tee"&&!hd.shots.length?"tee":lie(h,pos.p);
   if(force||!st.lastCalcPos||st.lastCalcHole!==h.ref||dist(st.lastCalcPos,pos.p)>4){
     st.opts=curLie==="green"?[]:options(h,pos.p);st.lastCalcPos=pos.p;st.lastCalcHole=h.ref;
-    if(st.opts.length){const best=st.opts.reduce((a,b)=>b.e<a.e?b:a);if(!st.userSel||!st.opts.some(x=>x.pt.name===st.sel)){st.sel=best.pt.name;st.userSel=false}}
+    if(st.opts.length){const best=st.opts.filter(x=>x.fit).reduce((a,b)=>b.e<a.e?b:a);if(!st.userSel||!st.opts.some(x=>x.pt.name===st.sel)){st.sel=best.pt.name;st.userSel=false}}
   }
   const sofar=hd.shots.length+hd.pen,pg=putting(h);
   document.body.classList.toggle("putting",!!pg);
@@ -535,9 +537,10 @@ function refresh(force){
   if(curLie==="green"||!st.opts.length){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
-    const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0],best=Math.min(...st.opts.map(x=>x.e));
+    const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0],best=Math.min(...st.opts.filter(x=>x.fit).map(x=>x.e));
     $("rec").innerHTML=`<div><h2><span class="cpill">${esc(o.pt.partial?"Wedge":o.pt.name)} ${$("card").classList.contains("open")?"▴":"▾"}</span> ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · ${fmtD(o.carry)} ${ul()} ${plText(h,pos.p,o.th,o.carry)}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
     $("clubs").innerHTML=st.opts.map(x=>`<button data-c="${esc(x.pt.name)}" class="${x.pt.name===st.sel?"sel":""}">${esc(x.pt.name)}${x.e===best?" ★":""}<small>${(sofar+x.e).toFixed(1)}</small></button>`).join("");
+    const sb=$("clubs").querySelector(".sel");if(sb&&$("card").classList.contains("open"))$("clubs").scrollLeft=sb.offsetLeft-$("clubs").clientWidth/2+sb.offsetWidth/2;
   }
   const o=st.opts.find(x=>x.pt.name===st.sel);
   $("hit").textContent=o?"Hit "+(o.pt.partial?"wedge":o.pt.name):"Hit";
