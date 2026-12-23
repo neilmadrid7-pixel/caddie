@@ -33,6 +33,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .wbtn.off{color:var(--mut)}
 .dist .pl{font-size:11px;color:var(--acc);padding:3px 0 1px}
 body.putting .wbtn{display:none}
+#shotlog{position:absolute;left:8px;top:calc(98px + env(safe-area-inset-top));padding:5px 9px;border-radius:10px;background:#0b120ed9;font-size:12.5px;line-height:1.45;box-shadow:0 2px 10px #0006;pointer-events:none;max-width:52vw}#shotlog:empty{display:none}#shotlog b{color:var(--acc)}#shotlog .o{color:var(--mut)}
 .zbtn{position:absolute;left:8px;top:calc(56px + env(safe-area-inset-top));min-height:36px;padding:0 10px;border:0;border-radius:10px;background:#0b120ed9;font-weight:700;font-size:13px;box-shadow:0 2px 10px #0006}
 .gps{font-size:12px;color:var(--mut);text-align:center;padding:2px 0 0}
 .gps.bad{color:#ff9d7a}
@@ -128,6 +129,7 @@ input[type=checkbox]{width:24px;height:24px}
   </div>
   <div class="dist" id="dist"></div>
   <button class="zbtn" id="zoom">Whole hole</button>
+  <div id="shotlog"></div>
   <button class="wbtn" id="wind" aria-label="Wind"></button>
   <div class="flag" id="flag"></div>
   <div class="card" id="card">
@@ -519,7 +521,7 @@ function refresh(force){
   }
   const sofar=hd.shots.length+hd.pen,pg=putting(h);
   document.body.classList.toggle("putting",!!pg);
-  if(pg){
+  if(pg){$("shotlog").innerHTML="";
     const step=pgStep(pg),P=pgPts(h,pg),last=P[P.length-1];
     const msg2=step==="ball"?"Tap where your ball is on the green":step==="pin"?"Now tap the hole":"Tap where each putt stops, then Holed";
     fl.textContent=msg2;fl.classList.add("on");
@@ -533,7 +535,7 @@ function refresh(force){
     $("holed").disabled=step!=="putt";$("holed").style.opacity=step==="putt"?1:.45;
     draw();return;
   }
-  st.wholeGreen=false;$("zoom").style.display="";$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";
+  st.wholeGreen=false;$("zoom").style.display="";shotLog(h,hd);$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";
   if(curLie==="green"||!st.opts.length){
     $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
   }else{
@@ -551,6 +553,11 @@ function refresh(force){
 const esc=t=>String(t).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 
 // ---------------- actions ----------------
+function shotLog(h,hd){ // what is already recorded on this hole, so the next shot is never a guess
+  const L=hd.shots.map((s,i)=>{const c=esc(s.partial?"Wedge":s.club);return s.to?`${i+1}. ${c} · ${fmtD(dist(h.loc(s.from),h.loc(s.to)))} ${ul()}`:`${i+1}. ${c} <span class="o">· in play</span>`});
+  if(hd.pen)L.push(`+${hd.pen} penalty`);
+  $("shotlog").innerHTML=L.length?L.join("<br>")+`<br><b>Next: shot ${hd.shots.length+hd.pen+1}</b>`:"";
+}
 function closeOpen(hd,ll,h){const open=hd.shots.filter(s=>!s.to).pop();if(open){open.to=ll;open.lieEnd=lie(h,h.loc(ll));delete open.approx}return open}
 const shotLen=(h,s)=>fmtD(dist(h.loc(s.from),h.loc(s.to)));
 const savedMsg=(h,s)=>`Saved: ${s.partial?"wedge":s.club}, ${shotLen(h,s)} ${ul()}`;
