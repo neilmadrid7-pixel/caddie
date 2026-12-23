@@ -537,12 +537,14 @@ function refresh(force){
   }
   st.wholeGreen=false;$("zoom").style.display="";shotLog(h,hd);$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";
   if(curLie==="green"||!st.opts.length){
-    $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";
+    $("rec").innerHTML=`<div><h2>On the green</h2></div><div class="e">Putt<b>${fmtD(dist(pos.p,h.pin))} ${ul()}</b></div>`;$("clubs").innerHTML="";st.clubsHtml="";
   }else{
     const o=st.opts.find(x=>x.pt.name===st.sel)||st.opts[0],best=Math.min(...st.opts.filter(x=>x.fit).map(x=>x.e));
     $("rec").innerHTML=`<div><h2><span class="cpill">${esc(o.pt.partial?"Wedge":o.pt.name)} ${$("card").classList.contains("open")?"▴":"▾"}</span> ${aimText(o)}</h2><div style="font-size:12px;color:var(--mut)">${lieName(curLie)} · ${fmtD(o.carry)} ${ul()} ${plText(h,pos.p,o.th,o.carry)}</div></div><div class="e">Expected<b>${(sofar+o.e).toFixed(1)}</b></div>`;
-    $("clubs").innerHTML=st.opts.map(x=>`<button data-c="${esc(x.pt.name)}" class="${x.pt.name===st.sel?"sel":""}">${esc(x.pt.name)}${x.e===best?" ★":""}<small>${(sofar+x.e).toFixed(1)}</small></button>`).join("");
-    const sb=$("clubs").querySelector(".sel");if(sb&&$("card").classList.contains("open"))$("clubs").scrollLeft=sb.offsetLeft-$("clubs").clientWidth/2+sb.offsetWidth/2;
+    const ch=st.opts.map(x=>`<button data-c="${esc(x.pt.name)}" class="${x.pt.name===st.sel?"sel":""}">${esc(x.pt.name)}${x.e===best?" ★":""}<small>${(sofar+x.e).toFixed(1)}</small></button>`).join("");
+    // live updates (GPS, wind) redraw the row: keep the user's scroll; centre on the chosen club only when the row is first opened
+    const cr=$("clubs");if(st.clubsHtml!==ch){const sl=cr.scrollLeft;cr.innerHTML=ch;st.clubsHtml=ch;cr.scrollLeft=sl}
+    const sb=cr.querySelector(".sel");if(st.centreClubs&&sb&&$("card").classList.contains("open")){cr.scrollLeft=sb.offsetLeft-cr.clientWidth/2+sb.offsetWidth/2;st.centreClubs=false}
   }
   const o=st.opts.find(x=>x.pt.name===st.sel);
   $("hit").textContent=o?"Hit "+(o.pt.partial?"wedge":o.pt.name):"Hit";
@@ -707,7 +709,7 @@ $("where").addEventListener("click",()=>{st.placing=!st.placing;st.flagMode=fals
 $("flagbtn").addEventListener("click",()=>{const h=hole();
   if(!st.flagMode&&h.pinSrc==="moved"){clearTodayPin(h);toast(todayPin(h)?"Flag back to the pin sheet":"Flag back to the usual spot");refresh(true);return}
   st.flagMode=!st.flagMode;st.placing=false;refresh(false)});
-$("rec").addEventListener("click",()=>{const c=$("card");c.classList.toggle("open");$("rec").setAttribute("aria-expanded",c.classList.contains("open"));refresh(false)});
+$("rec").addEventListener("click",()=>{const c=$("card");c.classList.toggle("open");st.centreClubs=c.classList.contains("open");$("rec").setAttribute("aria-expanded",c.classList.contains("open"));refresh(false)});
 $("dots").addEventListener("click",()=>{const c=$("card");c.classList.toggle("more");$("dots").setAttribute("aria-expanded",c.classList.contains("more"))});
 $("menu").addEventListener("click",()=>show("card"));
 $("zoom").addEventListener("click",()=>{if(putting(hole())){st.wholeGreen=!st.wholeGreen;refresh(false);return}st.zoom=st.zoom==="hole"?"shot":"hole";$("zoom").textContent=st.zoom==="hole"?"Shot view":"Whole hole";draw()});
